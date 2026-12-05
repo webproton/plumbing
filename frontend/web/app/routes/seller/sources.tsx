@@ -1,4 +1,5 @@
-import { Pencil, Plus, RefreshCw, Rss, Trash2 } from "lucide-react";
+import { Check, Copy, Pencil, Plus, RefreshCw, Rss, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { data, Form, useNavigation } from "react-router";
 
 import { Pagination } from "~/components/Pagination";
@@ -19,8 +20,12 @@ export const meta: Route.MetaFunction = ({ matches }) => [{ title: tFromMatches(
 export async function loader({ request, context }: Route.LoaderArgs) {
   const api = requireSeller(request, context);
   const page = pageOf(request);
-  const sources = await paged(api.get<Paginated<ImportSource>>("/imports/sources/", { query: { page } }));
-  return { ...sources, page, pages: pagesOf(sources) };
+  const [sources, share] = await Promise.all([
+    paged(api.get<Paginated<ImportSource>>("/imports/sources/", { query: { page } })),
+    // код для обмена источниками; у администратора без магазина его нет
+    api.get<{ code: string }>("/imports/sources/share-code/").catch(() => null),
+  ]);
+  return { ...sources, page, pages: pagesOf(sources), shareCode: share?.code ?? null };
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -42,6 +47,27 @@ export async function action({ request, context }: Route.ActionArgs) {
       { status: 400 },
     );
   }
+}
+
+/** Код магазина: другой продавец вводит его в «Поділитися», чтобы передать вам свой источник товаров */
+function ShareCode({ code }: { code: string }) {
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="border-line flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-white px-4 py-3 text-sm">
+      <span>{t("src.share.myCode")}</span>
+      <code className="font-mono text-base font-semibold tracking-wider">{code}</code>
+      <button
+        type="button"
+        className="text-brand-700 inline-flex items-center gap-1 hover:underline"
+        onClick={() => void navigator.clipboard?.writeText(code).then(() => setCopied(true))}
+      >
+        {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+        {copied ? t("src.share.copied") : t("src.share.copy")}
+      </button>
+      <span className="text-muted w-full text-xs">{t("src.share.myCodeHint")}</span>
+    </div>
+  );
 }
 
 export default function Sources({ loaderData, actionData }: Route.ComponentProps) {
@@ -69,6 +95,7 @@ export default function Sources({ loaderData, actionData }: Route.ComponentProps
         <Alert tone="success">{actionData.deleted ? t("src.deleted") : t("src.syncQueued")}</Alert>
       )}
       {actionData?.error && <Alert tone="danger">{actionData.error}</Alert>}
+      {loaderData.shareCode && <ShareCode code={loaderData.shareCode} />}
 
       {results.length === 0 ? (
         <EmptyState icon={Rss} title={t("src.empty")}>

@@ -92,7 +92,7 @@ services:
     environment:
       API_INTERNAL_URL: http://app:8000
       SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET is required}
-      SITE_NAME: ${SITE_NAME:-LUXORA}
+      SITE_NAME: ${SITE_NAME:-PumpHouse}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost}
       # true — только для запуска без HTTPS (cookie без флага Secure)
       INSECURE_COOKIES: ${INSECURE_COOKIES:-false}

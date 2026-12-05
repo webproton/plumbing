@@ -114,7 +114,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <link rel="alternate" hrefLang="x-default" href={`${origin}${base}${query}`} />
           </>
         )}
-        <meta property="og:site_name" content={data?.siteName ?? "LUXORA"} />
+        <meta property="og:site_name" content={data?.siteName ?? "PumpHouse"} />
         <meta property="og:locale" content={lang === "ru" ? "ru_UA" : "uk_UA"} />
         <meta property="og:url" content={canonical} />
         <meta name="twitter:card" content="summary_large_image" />
@@ -127,7 +127,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <DemoBar name={data.storefront.name} demo={data.storefront.is_demo} />
         )}
         <Header
-          siteName={data?.siteName ?? "LUXORA"}
+          siteName={data?.siteName ?? "PumpHouse"}
+          ownBrand={!data?.storefront}
           user={data?.user ?? null}
           cartCount={data?.cartCount ?? 0}
           categories={data?.navCategories ?? []}
@@ -136,7 +137,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <NavigationProgress />
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:py-8">{children}</main>
         <Footer
-          siteName={data?.siteName ?? "LUXORA"}
+          siteName={data?.siteName ?? "PumpHouse"}
           tagline={data?.tagline}
           settings={data?.settings ?? null}
         />

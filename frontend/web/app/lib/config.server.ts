@@ -20,7 +20,7 @@ export function originFor(domain?: string | null): string {
 export const config = {
   apiUrl: (process.env.API_INTERNAL_URL ?? "http://localhost:8000").replace(/\/$/, ""),
   sessionSecret: required("SESSION_SECRET", "dev-only-secret"),
-  siteName: process.env.SITE_NAME ?? "LUXORA",
+  siteName: process.env.SITE_NAME ?? "PumpHouse",
   publicUrl: (process.env.PUBLIC_URL ?? "http://localhost:3000").replace(/\/$/, ""),
   /** тестовый/промежуточный сервер: закрыть весь сайт от поисковиков */
   noindex: process.env.SEO_NOINDEX === "true",

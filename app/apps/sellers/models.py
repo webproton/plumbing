@@ -1,3 +1,5 @@
+import secrets
+
 from django.db import models
 from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
@@ -16,6 +18,8 @@ class Seller(models.Model):
     # реквизиты
     edrpou = models.CharField(max_length=20, blank=True, null=True, verbose_name="ЄДРПОУ")
     bank_account = models.CharField(max_length=50, blank=True, null=True)
+    # код для обмена источниками товаров: другой продавец вводит его целиком — поиска по магазинам нет
+    share_code = models.CharField(max_length=9, unique=True, null=True, blank=True, editable=False)
 
     @property
     def is_active(self):
@@ -43,6 +47,19 @@ class Seller(models.Model):
 
     def __str__(self):
         return f"{self.shop_name} ({self.user.email})"
+
+    def ensure_share_code(self) -> str:
+        """Код магазина вида K7M2-QX9P (без похожих букв 0/O, 1/I/L); создаётся при первом запросе."""
+        if not self.share_code:
+            alphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+            while True:
+                raw = "".join(secrets.choice(alphabet) for _n in range(8))
+                code = f"{raw[:4]}-{raw[4:]}"
+                if not Seller.objects.filter(share_code=code).exists():
+                    break
+            self.share_code = code
+            Seller.objects.filter(pk=self.pk).update(share_code=code)
+        return self.share_code
 
 
 class Shop(models.Model):

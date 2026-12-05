@@ -1469,3 +1469,27 @@ msgstr "Кількість має бути більше нуля"
 
 msgid "Список пуст"
 msgstr "Список порожній"
+
+#: app/apps/imports/sharing.py
+msgid "Прайс"
+msgstr "Прайс"
+
+#: app/apps/imports/sharing.py
+msgid "от"
+msgstr "від"
+
+#: app/apps/imports/sharing.py
+msgid "У источника нет загруженного файла"
+msgstr "У джерела немає завантаженого файлу"
+
+#: app/apps/imports/sharing.py
+msgid "Слишком много попыток. Попробуйте через час"
+msgstr "Забагато спроб. Спробуйте за годину"
+
+#: app/apps/imports/sharing.py
+msgid "Магазин с таким кодом не найден. Код состоит из 8 знаков, например K7M2-QX9P"
+msgstr "Магазин із таким кодом не знайдено. Код має 8 знаків, наприклад K7M2-QX9P"
+
+#: app/apps/imports/sharing.py
+msgid "Это код вашего же магазина"
+msgstr "Це код вашого ж магазину"
