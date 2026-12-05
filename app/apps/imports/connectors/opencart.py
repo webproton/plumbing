@@ -45,6 +45,11 @@ BIG_IMAGE = re.compile(
     re.IGNORECASE,
 )
 TAG = re.compile(r"<[^>]+>")
+# один товар сайт показывает по многим адресам (в каждом разделе, с ?page=1) — главный адрес в canonical
+CANONICAL = re.compile(
+    r"""<link[^>]+rel=["']canonical["'][^>]*href=["']([^"']+)["']|<link[^>]+href=["']([^"']+)["'][^>]*rel=["']canonical["']""",
+    re.IGNORECASE,
+)
 
 
 def _text(fragment: str) -> str:
@@ -87,11 +92,23 @@ def _large(url: str) -> str:
     return re.sub(r"-\d{2,4}x\d{2,4}(\.\w+)$", r"\1", url)
 
 
+def canonical_url(page: str, url: str) -> str:
+    """Главный адрес товара: canonical страницы, иначе адрес без ?page= и прочих параметров."""
+    match = CANONICAL.search(page)
+    found = html.unescape(match.group(1) or match.group(2)) if match else ""
+    return urljoin(url, found) if found else url.split("?")[0]
+
+
+def _last_segment(url: str) -> str:
+    return urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
+
+
 def parse_product(page: str, url: str) -> dict | None:
     """Страница товара → значения для build_item (+ характеристики). None — не товар."""
     products = _products_from_jsonld(page)
     if not products:
         return None
+    url = canonical_url(page, url)
     product = products[0]
     offers = _as_list(product.get("offers"))
     offer = offers[0] if offers and isinstance(offers[0], dict) else {}
@@ -162,9 +179,12 @@ class OpencartSiteAdapter(SiteAdapter):
         delay = float(self.option("delay_seconds", 0.5) or 0)
         queue, seen, items, errors = [urljoin(root, u) for u in starts], set(), [], 0
         menu: set[str] = set()  # ссылки, которые есть на каждой странице (меню) — обходим в последнюю очередь
+        products: set[str] = set()  # главные адреса найденных товаров
+        product_slugs: set[str] = set()  # их последние части: /раздел/товар и /товар?page=1 — тот же товар
+        duplicates = 0
         while queue and len(seen) < max_pages and len(items) < max_products:
             url = queue.pop(0).split("#")[0]
-            if url in seen:
+            if url in seen or _last_segment(url) in product_slugs:
                 continue
             seen.add(url)
             try:
@@ -176,6 +196,12 @@ class OpencartSiteAdapter(SiteAdapter):
                 time.sleep(delay)
             product = parse_product(page, url)
             if product:
+                key = product["values"]["external_id"]
+                product_slugs.add(_last_segment(key))
+                if key in products:
+                    duplicates += 1
+                    continue
+                products.add(key)
                 item = build_item(product["values"], product["params"])
                 if item:
                     items.append(item)
@@ -183,7 +209,13 @@ class OpencartSiteAdapter(SiteAdapter):
             links = []
             for href in LINK.findall(page):
                 link = urljoin(url, html.unescape(href)).split("#")[0]
-                if urlsplit(link).netloc == host and link not in seen and not SKIP.search(link) and link not in links:
+                if (
+                    urlsplit(link).netloc == host
+                    and link not in seen
+                    and not SKIP.search(link)
+                    and link not in links
+                    and _last_segment(link) not in product_slugs
+                ):
                     links.append(link)
             if not menu:
                 menu = set(links)  # первая страница: её ссылки — общее меню сайта
@@ -195,4 +227,6 @@ class OpencartSiteAdapter(SiteAdapter):
                 queue.extend(link for link in links if link in menu)
         if not items:
             raise ConnectorError(_("На сайте не найдено ни одного товара — проверьте ссылку на сайт"))
-        return FetchedCatalog(items, {"format": "opencart", "pages": len(seen), "errors": errors})
+        return FetchedCatalog(
+            items, {"format": "opencart", "pages": len(seen), "errors": errors, "duplicates": duplicates}
+        )
