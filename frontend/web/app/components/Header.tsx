@@ -34,6 +34,7 @@ export function Header({ siteName, ownBrand = false, user, cartCount, categories
               </MobileLink>
             ))}
             <hr className="my-2 border-line" />
+            <MobileLink to="/calculators">{t("nav.calculators")}</MobileLink>
             <MobileLink to="/delivery">{t("nav.deliveryPayment")}</MobileLink>
             <MobileLink to="/contacts">{t("nav.contacts")}</MobileLink>
             <div className="px-3 py-2 sm:hidden">
@@ -63,6 +64,7 @@ export function Header({ siteName, ownBrand = false, user, cartCount, categories
 
         <nav className="hidden items-center gap-5 text-sm font-medium md:flex">
           <NavLink to="/catalog" className={navClass}>{t("nav.catalog")}</NavLink>
+          <NavLink to="/calculators" className={navClass}>{t("nav.calculators")}</NavLink>
           <NavLink to="/delivery" className={navClass}>{t("nav.delivery")}</NavLink>
           <NavLink to="/contacts" className={navClass}>{t("nav.contacts")}</NavLink>
         </nav>

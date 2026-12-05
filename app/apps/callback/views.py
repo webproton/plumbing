@@ -32,6 +32,8 @@ def callback_request(request):
         f"Email: {e(data.get('email'))}\n"
         f"Telegram: {e(data.get('telegram'))}"
     )
+    if data.get("comment"):
+        text += f"\n\n{e(data['comment'])}"
     if not telegram.send_message(chat_id, text):
         return Response(
             {"detail": _("Не удалось отправить заявку, попробуйте позже")}, status=status.HTTP_503_SERVICE_UNAVAILABLE

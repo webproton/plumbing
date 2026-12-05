@@ -22,6 +22,8 @@ class CallbackSerializer(serializers.Serializer):
     phone = serializers.CharField(max_length=20, validators=[], trim_whitespace=True)
     email = serializers.EmailField(required=False, allow_blank=True, trim_whitespace=True)
     telegram = serializers.CharField(required=False, allow_blank=True, max_length=50, trim_whitespace=True)
+    # что посчитал покупатель (калькулятор на сайте) — менеджер видит это в заявке
+    comment = serializers.CharField(required=False, allow_blank=True, max_length=1000, trim_whitespace=True)
 
     def validate_phone(self, value):
         return validate_phone_number(value)

@@ -47,6 +47,7 @@ const base: Omit<Dict, keyof typeof sellerRu | keyof typeof importRu | keyof typ
   "nav.menu": "Меню",
   "nav.catalog": "Каталог",
   "nav.allCatalog": "Весь каталог",
+  "nav.calculators": "Калькуляторы",
   "nav.delivery": "Доставка",
   "nav.deliveryPayment": "Доставка и оплата",
   "nav.contacts": "Контакты",
