@@ -1,10 +1,11 @@
 """
-Источник товаров: выгрузить текущий прайс и поделиться источником с другим магазином.
+Источник товаров: выгрузить текущий прайс и поделиться этим прайсом с другим магазином.
 
 Выгрузка — Excel со всеми позициями, как они лежат после последней синхронизации (название, код, цены, остаток…).
 Поделиться — только по точному коду магазина (Seller.share_code): списка и поиска магазинов нет.
-Копия получает ссылку, файл, формат, сопоставление колонок и настройки обхода, но НЕ пароль/токен/логин,
-НЕ скидку партнёра и курсы (это условия отправителя) — получатель вписывает свои.
+Получатель видит у себя новый источник «Прайс … від магазину …»: тот же Excel-файл и все позиции сразу
+(фото, описание, характеристики), без синхронизации. Настройки источника отправителя (ссылка, пароль, токен,
+скидка партнёра) не передаются вовсе; закупочные цены — только если отправитель отметил галочку.
 """
 
 import io
@@ -18,7 +19,7 @@ from openpyxl import Workbook
 
 from app.apps.sellers.models import Seller
 
-from .models import ImportSource
+from .models import ImportSource, SupplierItem
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 COLUMNS = [
@@ -36,9 +37,10 @@ COLUMNS = [
     ("available", "Є у постачальника"),
     ("url", "Посилання"),
     ("photos", "Фото"),
+    ("description", "Опис"),
+    ("external_id", "ID постачальника"),
 ]
-# секрет и логин не копируем; для «ключа в заголовке / параметре» логин — это имя заголовка, его можно
-LOGIN_IS_NAME = {ImportSource.AUTH_HEADER, ImportSource.AUTH_QUERY}
+COST_KEYS = {"cost", "cost_currency"}
 SHARE_ATTEMPTS = 10  # неверных кодов в час на пользователя — подбирать код бессмысленно
 
 
@@ -46,14 +48,19 @@ def safe_filename(name: str) -> str:
     return re.sub(r"[^\w.-]+", "-", name, flags=re.ASCII).strip("-")[:60] or "source"
 
 
-def export_items(source: ImportSource) -> bytes:
+def _columns(with_cost: bool) -> list[tuple[str, str]]:
+    return [(key, title) for key, title in COLUMNS if with_cost or key not in COST_KEYS]
+
+
+def export_items(source: ImportSource, with_cost: bool = True) -> bytes:
     """Все позиции источника → Excel (write-only: десятки тысяч строк без лишней памяти)."""
+    columns = _columns(with_cost)
     wb = Workbook(write_only=True)
     ws = wb.create_sheet(_("Прайс")[:31])
-    ws.append([title for _key, title in COLUMNS])
+    ws.append([title for _key, title in columns])
     for item in source.items.order_by("name").iterator(chunk_size=2000):
         row = []
-        for key, _title in COLUMNS:
+        for key, _title in columns:
             value = getattr(item, key)
             if key == "photos":
                 value = "\n".join(str(p) for p in (value or []))
@@ -61,6 +68,8 @@ def export_items(source: ImportSource) -> bytes:
                 value = "" if value is None else ("так" if value else "ні")
             elif key == "cost_currency":
                 value = value or (item.currency if item.cost is not None else "")
+            elif key == "description":
+                value = (value or "")[:32000]  # предел ячейки Excel
             elif value is not None and hasattr(value, "normalize"):
                 value = float(value)
             row.append("" if value is None else value)
@@ -98,28 +107,52 @@ def find_recipient(user, sender: Seller, raw_code: str) -> Seller:
     return recipient
 
 
-def share_source(source: ImportSource, recipient: Seller) -> ImportSource:
-    """Копия источника у другого магазина — без секретов, своих условий и привязок к складу отправителя."""
+SHARED_FIELDS = [
+    "external_id",
+    "sku",
+    "barcode",
+    "name",
+    "brand",
+    "category_name",
+    "description",
+    "url",
+    "price",
+    "old_price",
+    "currency",
+    "quantity",
+    "available",
+    "photos",
+    "params",
+    "data_hash",
+    "missing",
+]
+
+
+def share_price(source: ImportSource, recipient: Seller, with_cost: bool = False) -> tuple[ImportSource, int]:
+    """Прайс источника → новый источник у другого магазина: Excel-файл и все позиции сразу."""
+    shop = source.seller.shop_name
     copy = ImportSource(
         seller=recipient,
-        name=f"{source.name} ({_('от')} {source.seller.shop_name})"[:150],
-        kind=source.kind,
-        url=source.url,
-        format=source.format,
-        auth_type=source.auth_type,
-        auth_login=source.auth_login if source.auth_type in LOGIN_IS_NAME else "",
-        adapter=source.adapter,
-        field_map=source.field_map,
-        options=source.options,
+        name=f"{source.name} ({_('от')} {shop})"[:150],
+        kind=ImportSource.KIND_FEED,
+        format="xlsx",
+        # колонки файла названы нами — сопоставление точное, повторная синхронизация из файла сработает
+        field_map={key: title for key, title in _columns(with_cost)},
         currency=source.currency,
-        price_mode=source.price_mode,
-        markup_percent=source.markup_percent,
-        price_rounding=source.price_rounding,
-        is_active=True,
-        sync_interval_minutes=0,  # пока получатель не проверит — только вручную
+        currency_rates=source.currency_rates,  # курс нужен, чтобы цены в $ и € пересчитались так же
+        last_status="ok",
+        last_sync_at=source.last_sync_at,
     )
-    if source.file:
-        with source.file.open("rb") as f:
-            copy.file.save(source.file.name.rsplit("/", 1)[-1], ContentFile(f.read()), save=False)
+    copy.file.save(export_filename(source), ContentFile(export_items(source, with_cost)), save=False)
     copy.save()
-    return copy
+    batch = []
+    for item in source.items.iterator(chunk_size=2000):
+        new = SupplierItem(source=copy, **{f: getattr(item, f) for f in SHARED_FIELDS})
+        if with_cost:
+            new.cost, new.cost_currency = item.cost, item.cost_currency
+        batch.append(new)
+        if len(batch) >= 2000:
+            SupplierItem.objects.bulk_create(batch)
+            batch = []
+    SupplierItem.objects.bulk_create(batch)
+    return copy, copy.items.count()

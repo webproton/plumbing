@@ -310,21 +310,17 @@ class ImportSourceViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def share(self, request, pk=None):
-        """Поделиться источником с другим магазином по его точному коду (без пароля и токена)."""
+        """Поделиться прайсом источника с другим магазином по его точному коду: файл Excel и все позиции."""
         source = self.get_object()
         sender = get_active_seller(request.user) or source.seller
         try:
             recipient = sharing.find_recipient(request.user, sender, str(request.data.get("code", "")))
         except sharing.ShareError as exc:
             raise ValidationError({"code": str(exc)}) from None
-        copy = sharing.share_source(source, recipient)
+        with_cost = str(request.data.get("with_cost", "")).lower() in ("1", "true", "on", "yes")
+        copy, count = sharing.share_price(source, recipient, with_cost=with_cost)
         return Response(
-            {
-                "ok": True,
-                "shop_name": recipient.shop_name,
-                "name": copy.name,
-                "needs_secret": bool(source.secret_encrypted),
-            },
+            {"ok": True, "shop_name": recipient.shop_name, "name": copy.name, "items": count, "with_cost": with_cost},
             status=status.HTTP_201_CREATED,
         )
 

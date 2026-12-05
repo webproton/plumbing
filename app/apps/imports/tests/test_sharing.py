@@ -1,4 +1,4 @@
-"""Выгрузка текущего прайса источника и «Поделиться с другим магазином» по точному коду."""
+"""Выгрузка текущего прайса источника и «Поделиться прайсом с другим магазином» по точному коду."""
 
 import io
 from decimal import Decimal
@@ -62,7 +62,7 @@ def test_export_has_all_items(client, source):
     rows = list(sheet.values)
     assert rows[0][0] == "Код" and rows[1][0] == "TBW-KT"
     assert rows[1][2] == "Кран" and rows[1][5] == 900 and rows[1][7] == 1250
-    assert rows[1][-1] == "https://example.com/1.jpg"
+    assert rows[1][13] == "https://example.com/1.jpg" and rows[1][-1] == "1"
 
 
 def test_original_file(client, source):
@@ -80,35 +80,67 @@ def test_share_code_is_stable(client, seller):
     assert seller.share_code == first
 
 
-def test_share_copies_without_secrets(client, source):
+def _other_client(seller):
+    c = APIClient()
+    c.force_authenticate(seller.user)
+    return c
+
+
+def test_share_price_gives_items_and_file(client, source):
     other = SellerFactory()
     code = other.ensure_share_code()
     resp = client.post(
         reverse("imports:source-share", args=[source.pk]), {"code": code.lower().replace("-", " ")}, format="json"
     )
     assert resp.status_code == 201, resp.content
-    assert resp.json()["needs_secret"] is True
+    assert resp.json()["items"] == 1 and resp.json()["with_cost"] is False
     copy = ImportSource.objects.get(seller=other)
-    assert copy.url == source.url and copy.options == source.options and copy.field_map == source.field_map
-    assert copy.secret == "" and copy.auth_login == ""  # пароль, токен и логин не передаются
-    assert copy.partner_discount_percent == 0 and copy.currency_rates == {}  # условия отправителя — тоже
-    assert copy.sync_interval_minutes == 0 and copy.items.count() == 0
+    # прайс, а не настройки отправителя: файл Excel, без ссылки, пароля, токена, логина, скидки
+    assert copy.kind == "feed" and copy.format == "xlsx" and copy.file and copy.url == ""
+    assert copy.secret == "" and copy.auth_login == "" and copy.auth_type == "none"
+    assert copy.partner_discount_percent == 0 and copy.sync_interval_minutes == 0
+    assert copy.currency_rates == {"USD": 41.5}
     assert source.seller.shop_name in copy.name
+    item = copy.items.get()
+    assert (item.sku, item.name, item.price, item.quantity) == ("TBW-KT", "Кран", Decimal("1250"), Decimal("3"))
+    assert item.photos == ["https://example.com/1.jpg"] and item.status == "new" and item.variant is None
+    assert item.cost is None  # закупку без галочки не передаём
+    with copy.file.open("rb") as f:
+        header = next(load_workbook(io.BytesIO(f.read())).active.values)
+    assert "Закупка" not in header and "РРЦ" in header
     # получатель видит копию у себя, отправитель — нет
-    other_client = APIClient()
-    other_client.force_authenticate(other.user)
+    other_client = _other_client(other)
     assert other_client.get(reverse("imports:source-detail", args=[copy.pk])).status_code == 200
     assert client.get(reverse("imports:source-detail", args=[copy.pk])).status_code == 404
 
 
-def test_share_copies_uploaded_file(client, source):
-    source.file.save("price.csv", ContentFile(b"code;name\n1;A\n"))
+def test_share_price_with_cost(client, source):
     other = SellerFactory()
-    client.post(reverse("imports:source-share", args=[source.pk]), {"code": other.ensure_share_code()}, format="json")
+    resp = client.post(
+        reverse("imports:source-share", args=[source.pk]),
+        {"code": other.ensure_share_code(), "with_cost": "1"},
+        format="json",
+    )
+    assert resp.status_code == 201
+    assert ImportSource.objects.get(seller=other).items.get().cost == Decimal("900")
+
+
+def test_shared_file_resyncs_same_items(client, source):
+    """Получатель нажал «Синхронізувати» — файл читается, те же позиции, без дублей."""
+    from app.apps.imports import services
+
+    other = SellerFactory()
+    client.post(
+        reverse("imports:source-share", args=[source.pk]),
+        {"code": other.ensure_share_code(), "with_cost": "1"},
+        format="json",
+    )
     copy = ImportSource.objects.get(seller=other)
-    assert copy.file and copy.file.name != source.file.name
-    with copy.file.open("rb") as f:
-        assert f.read() == b"code;name\n1;A\n"
+    run = services.sync_source(copy)
+    assert run.status != "failed", run.error
+    item = copy.items.get()  # те же позиции, без дублей
+    assert (item.external_id, item.sku, item.price, item.cost) == ("1", "TBW-KT", Decimal("1250"), Decimal("900"))
+    assert item.photos == ["https://example.com/1.jpg"]
 
 
 def test_share_needs_exact_code(client, source, seller):

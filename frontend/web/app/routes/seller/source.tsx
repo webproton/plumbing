@@ -113,11 +113,11 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       return { ok: true as const, intent, message: t("src.syncQueued") };
     }
     if (intent === "share") {
-      const r = await api.post<{ shop_name: string; name: string; needs_secret: boolean }>(`${base}/share/`, {
+      const r = await api.post<{ shop_name: string; items: number }>(`${base}/share/`, {
         code: String(form.get("code") ?? ""),
+        with_cost: form.get("with_cost") === "1",
       });
-      const secret = r.needs_secret ? ` ${t("src.share.needsSecret")}` : "";
-      return { ok: true as const, intent, message: t("src.share.done", { shop: r.shop_name }) + secret };
+      return { ok: true as const, intent, message: t("src.share.done", { shop: r.shop_name, n: r.items }) };
     }
     if (intent === "link") {
       await api.post(`${base}/link/`, {
@@ -483,6 +483,10 @@ function SourceFiles({ source }: { source: ImportSource }) {
             <Button type="submit" size="sm" loading={nav.formData?.get("intent") === "share"}>
               {t("src.share.send")}
             </Button>
+            <label className="flex w-full items-center gap-2 text-sm">
+              <input type="checkbox" name="with_cost" value="1" className="size-4" />
+              {t("src.share.withCost")}
+            </label>
           </Form>
           <p className="text-muted text-xs">{t("src.share.safe")}</p>
         </Card>
