@@ -62,3 +62,32 @@ def test_crawls_sections_and_pages_politely(monkeypatch, seller):
     catalog = get_connector(source).fetch()
     assert sorted(i.name for i in catalog.items) == ["Комод Б'янко", "Шафа Б'янко 3Д"]
     assert not any("route=" in u or "sort=" in u for u in opened)  # корзину и сортировки не открываем
+
+
+def test_same_product_in_many_sections_is_one_item(monkeypatch, seller):
+    """Товар лежит в двух разделах и в ?page=1 — одна позиция по canonical, лишние адреса не открываем."""
+    page = _product_page("Комод Фріда", "frida-komod", "4901", [f"{ROOT}image/catalog/mebli/frida.jpg"]).replace(
+        "<html>", f'<html><head><link href="{ROOT}komod-frida" rel="canonical" /></head>'
+    )
+    pages = {
+        ROOT: f'<a href="{ROOT}komody">Комоди</a> <a href="{ROOT}moduli">Модульні</a>',
+        f"{ROOT}komody": f'<a href="{ROOT}komody/komod-frida">Комод</a> <a href="{ROOT}komody?page=2">2</a>',
+        f"{ROOT}komody?page=2": f'<a href="{ROOT}komod-frida?page=1">Комод</a>',
+        f"{ROOT}moduli": f'<a href="{ROOT}moduli/komod-frida">Комод</a>',
+        f"{ROOT}komody/komod-frida": page,
+        f"{ROOT}komod-frida?page=1": page,
+        f"{ROOT}moduli/komod-frida": page,
+    }
+    source = ImportSource.objects.create(
+        seller=seller, name="Світ меблів", kind="web", adapter="opencart_site", url=ROOT, options={"delay_seconds": 0}
+    )
+    opened = []
+
+    def fake_get(self, url, **kw):
+        opened.append(url)
+        return SimpleNamespace(content=pages.get(url, "<html></html>").encode())
+
+    monkeypatch.setattr("app.apps.imports.connectors.web.SiteAdapter.get", fake_get)
+    catalog = get_connector(source).fetch()
+    assert [(i.external_id, i.url) for i in catalog.items] == [(f"{ROOT}komod-frida", f"{ROOT}komod-frida")]
+    assert sum("komod-frida" in u for u in opened) == 1  # повторы товара даже не загружаются

@@ -101,3 +101,33 @@ def test_resolver_only_classifies_for_vertical_nodes():
     fixed = leaves["radiatory"]
     assert CategoryResolver(fixed).category_for("Змішувач для кухні") == fixed  # лист — всё как раньше
     assert CategoryResolver(None).category_for("Змішувач") is None
+
+
+@pytest.mark.parametrize(
+    "name, supplier_category, slug",
+    [
+        ("Комод 2Д4Ш Фріда Дуб ліворно/Чорний", "Модульні системи", "komody-tumby"),
+        ("Комод 2Д4Ш Фріда Дуб ліворно/Чорний", "Дзеркала", "komody-tumby"),
+        ("Модульна система Зара", "Модульні системи", "modulni-systemy"),
+        ("Люстро Алекса Індастріал / Німфеа Альба", "Дзеркала", "dzerkala"),
+        ("Вітрина Лаціо 1Д Сатин", "Вітрини", "vitryny"),
+        ("Бар Лаціо Сатин", "Вітрини", "vitryny"),
+        ("ТВ-тумба Зара 1.8", "ТВ тумби", "tv-tumby"),
+        ("Комод ТВ Лаціо 1.8 Сатин", "ТВ тумби", "tv-tumby"),
+        ("Тумба Б'янко Білий / Дуб сонома", "Тумби приліжкові", "komody-tumby"),
+        ("Спальня Алекса 4Д Індастріал / Німфеа Альба", "Спальні гарнітури", "spalni-harnitury"),
+        ("Туалетка Кім Дуб артизан / Білий", "Туалетні столи", "tualetni-stoly"),
+        ("Каркас металевий з ніжками", "Каркаси", "krovat"),
+        ("Пенал 2Д Фріда Тоффі", "Фріда Тоффі/Дуб сонома", "shkafy"),
+        ("Вішак Амбре Дуб артизан/Антрацит", "Вішаки", "prihozhie"),
+        ("Полиця навісна 1.3 Зара", "Полиці", "polytsi"),
+        ("Вітальня Дакота", "Вітальні", "gostinye"),
+        ("Кухня Адель", "Кухонні гарнітури", "kitchen"),
+        ("Агат Кокос", "Матраци", "matrasy-ortopedicheskie"),
+        ("Локі", "Дитячі кімнати", "detskaya-mebel"),
+    ],
+)
+def test_svit_mebliv_names(name, supplier_category, slug):
+    """Реальные названия svit-mebliv.in.ua: раздел поставщика не перебивает тип товара из названия."""
+    section, leaf = classify(f"{name} {supplier_category}", VERTICALS["furniture"])
+    assert leaf.slug == slug
