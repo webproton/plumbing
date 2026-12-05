@@ -1,4 +1,5 @@
 import {
+  Download,
   ExternalLink,
   EyeOff,
   Link2,
@@ -6,6 +7,7 @@ import {
   RefreshCw,
   RotateCcw,
   Settings,
+  Share2,
   Undo2,
 } from "lucide-react";
 import { useState } from "react";
@@ -23,7 +25,9 @@ import {
   ButtonLink,
   Card,
   applyOnPick,
+  buttonClass,
   EmptyState,
+  Input,
   PageTitle,
   SearchBox,
   Select,
@@ -107,6 +111,13 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     if (intent === "sync") {
       await api.post(`${base}/sync/`);
       return { ok: true as const, intent, message: t("src.syncQueued") };
+    }
+    if (intent === "share") {
+      const r = await api.post<{ shop_name: string; items: number }>(`${base}/share/`, {
+        code: String(form.get("code") ?? ""),
+        with_cost: form.get("with_cost") === "1",
+      });
+      return { ok: true as const, intent, message: t("src.share.done", { shop: r.shop_name, n: r.items }) };
     }
     if (intent === "link") {
       await api.post(`${base}/link/`, {
@@ -427,6 +438,63 @@ function ItemRow({
   );
 }
 
+/** Скачать прайс (Excel всех позиций, загруженный файл) и поделиться источником с другим магазином по коду */
+function SourceFiles({ source }: { source: ImportSource }) {
+  const t = useT();
+  const nav = useNavigation();
+  const [sharing, setSharing] = useState(false);
+  const base = `/seller/sources/${source.id}/file`;
+  return (
+    <div className="mt-3 space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <a href={`${base}/export`} download className={buttonClass("secondary", "sm")}>
+          <Download className="size-3.5" aria-hidden /> {t("src.export")}
+        </a>
+        {source.has_file && (
+          <a href={`${base}/original`} download className={buttonClass("ghost", "sm")}>
+            <Download className="size-3.5" aria-hidden /> {t("src.original")}
+          </a>
+        )}
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          aria-expanded={sharing}
+          onClick={() => setSharing((v) => !v)}
+        >
+          <Share2 className="size-3.5" aria-hidden /> {t("src.share")}
+        </Button>
+      </div>
+      {sharing && (
+        <Card className="max-w-xl space-y-3 p-4">
+          <p className="text-sm">{t("src.share.hint")}</p>
+          <Form method="post" className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="intent" value="share" />
+            <Input
+              name="code"
+              required
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="K7M2-QX9P"
+              aria-label={t("src.share.code")}
+              className="w-40 font-mono uppercase tracking-wider"
+              maxLength={12}
+            />
+            <Button type="submit" size="sm" loading={nav.formData?.get("intent") === "share"}>
+              {t("src.share.send")}
+            </Button>
+            <label className="flex w-full items-center gap-2 text-sm">
+              <input type="checkbox" name="with_cost" value="1" className="size-4" />
+              {t("src.share.withCost")}
+            </label>
+          </Form>
+          <p className="text-muted text-xs">{t("src.share.safe")}</p>
+        </Card>
+      )}
+    </div>
+  );
+}
+
 export default function SourcePage({ loaderData, actionData }: Route.ComponentProps) {
   const { source, items, supplierCategories, runs, categories, tab, page, pages } = loaderData;
   const t = useT();
@@ -480,6 +548,7 @@ export default function SourcePage({ loaderData, actionData }: Route.ComponentPr
             </ButtonLink>
           </div>
         </div>
+        <SourceFiles source={source} />
         <p className="text-muted text-sm">
           {t("src.detail.lastSync", {
             date: source.last_sync_at ? formatDateTime(source.last_sync_at, lang) : t("src.never"),

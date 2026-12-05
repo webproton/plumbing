@@ -65,6 +65,7 @@ export default [
         route("sources/new", "routes/seller/source-edit.tsx", { id: "seller-source-new" }),
         route("sources/:id", "routes/seller/source.tsx"),
         route("sources/:id/edit", "routes/seller/source-edit.tsx", { id: "seller-source-edit" }),
+        route("sources/:id/file/:kind", "routes/seller/source-file.tsx"),
       ]),
     ]),
 

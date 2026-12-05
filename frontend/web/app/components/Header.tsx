@@ -7,13 +7,15 @@ import type { Category } from "~/lib/types";
 
 export interface HeaderProps {
   siteName: string;
+  /** свой магазин (не витрина клиента): знак «дім із краплею» и подпись под названием */
+  ownBrand?: boolean;
   user: { email: string; name: string; staff?: boolean } | null;
   cartCount: number;
   categories: Category[];
   phone: string | null;
 }
 
-export function Header({ siteName, user, cartCount, categories, phone }: HeaderProps) {
+export function Header({ siteName, ownBrand = false, user, cartCount, categories, phone }: HeaderProps) {
   const t = useT();
   const local = useLocalPath();
   const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? "text-brand-600" : "hover:text-brand-600");
@@ -41,13 +43,23 @@ export function Header({ siteName, user, cartCount, categories, phone }: HeaderP
         </details>
 
         {/* длинное название витрины клиента на телефоне обрезается, а не ломает шапку */}
-        <Link
-          to="/"
-          title={siteName}
-          className="min-w-0 flex-1 truncate text-lg font-extrabold tracking-tight text-brand-700 sm:flex-none sm:text-xl"
-        >
-          {siteName}
-        </Link>
+        {ownBrand ? (
+          <Link to="/" className="flex min-w-0 flex-1 items-center gap-2.5 sm:flex-none" aria-label={siteName}>
+            <HouseDrop className="size-9 shrink-0 text-brand-600" />
+            <span className="min-w-0 leading-none">
+              <span className="block truncate text-xl font-extrabold tracking-[-0.03em] text-ink">{siteName}</span>
+              <span className="mt-1 hidden truncate text-xs text-muted lg:block">{t("site.tagline")}</span>
+            </span>
+          </Link>
+        ) : (
+          <Link
+            to="/"
+            title={siteName}
+            className="min-w-0 flex-1 truncate text-lg font-extrabold tracking-tight text-brand-700 sm:flex-none sm:text-xl"
+          >
+            {siteName}
+          </Link>
+        )}
 
         <nav className="hidden items-center gap-5 text-sm font-medium md:flex">
           <NavLink to="/catalog" className={navClass}>{t("nav.catalog")}</NavLink>
@@ -140,5 +152,20 @@ function MobileLink({ to, children }: { to: string; children: React.ReactNode })
     <Link to={to} className="block rounded-lg px-3 py-2 text-sm hover:bg-brand-50">
       {children}
     </Link>
+  );
+}
+
+/** Знак PumpHouse: контур дома, внутри капля — вода в доме (насосы, сантехника), без лишних деталей */
+function HouseDrop({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 36 36" className={className} aria-hidden fill="none">
+      <path
+        d="M4.5 16.5 18 5l13.5 11.5V30a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 30z"
+        stroke="currentColor"
+        strokeWidth="2.6"
+        strokeLinejoin="round"
+      />
+      <path d="M18 13.5c3 3.6 4.6 6.2 4.6 8.4a4.6 4.6 0 0 1-9.2 0c0-2.2 1.6-4.8 4.6-8.4z" fill="currentColor" />
+    </svg>
   );
 }

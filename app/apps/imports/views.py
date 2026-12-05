@@ -1,12 +1,12 @@
 from datetime import date
 
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext as _
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -17,7 +17,7 @@ from app.apps.warehouse.permissions import get_active_seller
 from app.core.pagination import StandardPagination
 from app.core.tasks import QueueUnavailable, enqueue
 
-from . import services, template
+from . import services, sharing, template
 from .connectors import ADAPTERS
 from .formats import FormatError
 from .models import ImportRun, SupplierItem
@@ -284,6 +284,45 @@ class ImportSourceViewSet(viewsets.ModelViewSet):
             user, get_active_seller(user), q, limit=50 if everything else 20, everything=everything
         )
         return Response(found)
+
+    @action(detail=True, methods=["get"])
+    def export(self, request, pk=None):
+        """Текущий прайс источника — Excel со всеми позициями после последней синхронизации."""
+        source = self.get_object()
+        response = HttpResponse(sharing.export_items(source), content_type=sharing.XLSX)
+        response["Content-Disposition"] = f'attachment; filename="{sharing.export_filename(source)}"'
+        return response
+
+    @action(detail=True, methods=["get"])
+    def original(self, request, pk=None):
+        """Файл, который загрузили в источник (если источник — файл, а не ссылка)."""
+        source = self.get_object()
+        if not source.file:
+            raise NotFound(_("У источника нет загруженного файла"))
+        name = source.file.name.rsplit("/", 1)[-1]
+        return FileResponse(source.file.open("rb"), as_attachment=True, filename=name)
+
+    @action(detail=False, methods=["get"], url_path="share-code")
+    def share_code(self, request):
+        """Код вашего магазина: его вводит другой продавец, чтобы поделиться с вами источником."""
+        seller = _require_seller(request.user)
+        return Response({"code": seller.ensure_share_code(), "shop_name": seller.shop_name})
+
+    @action(detail=True, methods=["post"])
+    def share(self, request, pk=None):
+        """Поделиться прайсом источника с другим магазином по его точному коду: файл Excel и все позиции."""
+        source = self.get_object()
+        sender = get_active_seller(request.user) or source.seller
+        try:
+            recipient = sharing.find_recipient(request.user, sender, str(request.data.get("code", "")))
+        except sharing.ShareError as exc:
+            raise ValidationError({"code": str(exc)}) from None
+        with_cost = str(request.data.get("with_cost", "")).lower() in ("1", "true", "on", "yes")
+        copy, count = sharing.share_price(source, recipient, with_cost=with_cost)
+        return Response(
+            {"ok": True, "shop_name": recipient.shop_name, "name": copy.name, "items": count, "with_cost": with_cost},
+            status=status.HTTP_201_CREATED,
+        )
 
     @action(detail=True, methods=["get"])
     def categories(self, request, pk=None):
