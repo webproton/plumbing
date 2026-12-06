@@ -77,7 +77,7 @@ export function schemas(t: TFunction) {
     address: z.string().trim().max(255),
   });
 
-  const callback = z.object({ phone });
+  const callback = z.object({ phone, comment: z.string().trim().max(1000).optional() });
 
   return { checkout, login, register, profile, callback };
 }

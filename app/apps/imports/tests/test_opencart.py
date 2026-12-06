@@ -91,3 +91,22 @@ def test_same_product_in_many_sections_is_one_item(monkeypatch, seller):
     catalog = get_connector(source).fetch()
     assert [(i.external_id, i.url) for i in catalog.items] == [(f"{ROOT}komod-frida", f"{ROOT}komod-frida")]
     assert sum("komod-frida" in u for u in opened) == 1  # повторы товара даже не загружаются
+
+
+def test_vitals_markup_section_is_not_product_and_props_are_params():
+    """vitals.ua: у раздела в разметке Product + AggregateOffer + ItemList — не товар; характеристики — additionalProperty."""
+    section = {"@type": "Product", "name": "Генератори інверторні",
+               "offers": {"@type": "AggregateOffer", "lowPrice": "9990", "highPrice": "89990", "priceCurrency": "UAH"}}
+    items = {"@type": "ItemList", "itemListElement": [{"@type": "ListItem", "position": 1, "url": f"{ROOT}ig-35b"}]}
+    page = "".join(f'<script type="application/ld+json">{json.dumps(d, ensure_ascii=False)}</script>' for d in (section, items))
+    assert parse_product(f"<html>{page}</html>", f"{ROOT}generatory-inv/") is None
+
+    product = {"@type": "Product", "name": "Генератор Vitals IG 3.5b", "brand": {"@type": "Brand", "name": "Vitals"},
+               "offers": {"@type": "Offer", "price": "28590", "priceCurrency": "UAH",
+                          "availability": "https://schema.org/OutOfStock"},
+               "additionalProperty": [{"@type": "PropertyValue", "name": "Напруга, В", "value": "230"},
+                                      {"@type": "PropertyValue", "name": "Номінальна потужність, кВт", "value": "3,5"}]}
+    data = parse_product(f'<html><script type="application/ld+json">{json.dumps(product, ensure_ascii=False)}</script></html>',
+                         f"{ROOT}ig-35b")
+    assert data["values"]["price"] == "28590" and data["values"]["available"] is False
+    assert data["params"] == {"Напруга, В": "230", "Номінальна потужність, кВт": "3,5"}

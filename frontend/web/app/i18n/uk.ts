@@ -47,6 +47,7 @@ const base = {
   "nav.menu": "Меню",
   "nav.catalog": "Каталог",
   "nav.allCatalog": "Весь каталог",
+  "nav.calculators": "Калькулятори",
   "nav.delivery": "Доставка",
   "nav.deliveryPayment": "Доставка й оплата",
   "nav.contacts": "Контакти",

@@ -28,6 +28,7 @@ SKIP = re.compile(
 )
 LINK = re.compile(r"""href\s*=\s*["']([^"'#]+)["']""", re.IGNORECASE)
 JSONLD = re.compile(r"""<script[^>]+application/ld\+json[^>]*>(.*?)</script>""", re.IGNORECASE | re.DOTALL)
+ITEM_LIST = re.compile(r"""["']@type["']\s*:\s*["']ItemList["']""")
 # «Код товару:</span> <span>bianco …</span>» — между подписью и значением любые теги
 CODE = re.compile(r"(?:Код товару|Код товара|Артикул|Модель)\s*:?\s*(?:<[^>]+>\s*)*([^<\n]{1,100})", re.IGNORECASE)
 SPEC_ROW = re.compile(r"<tr[^>]*>\s*<td[^>]*>(.*?)</td>\s*<td[^>]*>(.*?)</td>\s*</tr>", re.IGNORECASE | re.DOTALL)
@@ -112,6 +113,8 @@ def parse_product(page: str, url: str) -> dict | None:
     product = products[0]
     offers = _as_list(product.get("offers"))
     offer = offers[0] if offers and isinstance(offers[0], dict) else {}
+    if offer.get("@type") == "AggregateOffer" and ITEM_LIST.search(page):
+        return None  # страница раздела: «товар» из разметки — это список с диапазоном цен (vitals.ua)
     photos = []
     for image in [*_as_list(product.get("image")), *BIG_IMAGE.findall(page)]:
         full = urljoin(url, _large(str(image)))
@@ -127,6 +130,11 @@ def parse_product(page: str, url: str) -> dict | None:
         name, value = _text(name), _text(value)
         if name and value and len(name) < 120 and name.lower() not in ("код товару", "код товара"):
             params.setdefault(name, value)
+    for prop in _as_list(product.get("additionalProperty")):  # характеристики в разметке (vitals.ua)
+        if isinstance(prop, dict):
+            name, value = _text(str(prop.get("name") or "")), _text(str(prop.get("value") or ""))
+            if name and value and len(name) < 120:
+                params.setdefault(name, value)
     values = {
         "external_id": url,
         "sku": (_text(code.group(1)) if code else "")

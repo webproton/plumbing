@@ -5,7 +5,7 @@ from app.apps.products.catalog.taxonomy import VERTICALS
 
 
 class Command(BaseCommand):
-    help = "Создать дерево категорий направления: plumbing | tools | bikes | furniture | all"
+    help = "Создать дерево категорий направления: plumbing | tools | bikes | furniture | power | all"
 
     def add_arguments(self, parser):
         parser.add_argument("vertical", choices=[*VERTICALS, "all"])

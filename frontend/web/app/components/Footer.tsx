@@ -21,6 +21,7 @@ export function Footer({
         <nav className="space-y-2 text-sm" aria-label={t("footer.info")}>
           <p className="font-semibold">{t("footer.customers")}</p>
           <Link to="/catalog" className="block text-muted hover:text-ink">{t("nav.catalog")}</Link>
+          <Link to="/calculators" className="block text-muted hover:text-ink">{t("nav.calculators")}</Link>
           <Link to="/delivery" className="block text-muted hover:text-ink">{t("nav.deliveryPayment")}</Link>
           <Link to="/contacts" className="block text-muted hover:text-ink">{t("nav.contacts")}</Link>
         </nav>

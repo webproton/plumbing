@@ -1,0 +1,34 @@
+"""Заявка «перезвоните мне»: с расчётом из калькулятора — менеджер видит, что посчитал покупатель."""
+
+import pytest
+from django.core.cache import cache
+from rest_framework.test import APIClient
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def sent(monkeypatch):
+    messages = []
+    monkeypatch.setattr("app.core.telegram.next_manager_chat_id", lambda: 1)
+    monkeypatch.setattr("app.core.telegram.send_message", lambda chat_id, text: messages.append(text) or True)
+    cache.clear()  # ограничение 10 заявок в минуту с адреса
+    return messages
+
+
+def test_comment_goes_to_manager_escaped(sent):
+    comment = "Калькулятор: резервне живлення\nСтанція від 700 Вт·год <b>"
+    response = APIClient().post("/api/callback/request/", {"phone": "0501234567", "comment": comment}, format="json")
+    assert response.status_code == 201
+    assert "Станція від 700 Вт·год &lt;b&gt;" in sent[0] and "+380501234567" in sent[0]
+
+
+def test_without_comment_as_before(sent):
+    response = APIClient().post("/api/callback/request/", {"phone": "0501234567"}, format="json")
+    assert response.status_code == 201
+    assert sent[0].endswith("Telegram: —")
+
+
+def test_comment_length_limited(sent):
+    response = APIClient().post("/api/callback/request/", {"phone": "0501234567", "comment": "x" * 1001}, format="json")
+    assert response.status_code == 400 and not sent
