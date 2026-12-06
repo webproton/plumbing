@@ -40,20 +40,30 @@ import type { Route } from "./+types/backup-power";
 const NIGHT = "#262c3f";
 const LAMP = "#fff1b8";
 
-/** Станции и инверторы из каталога: появятся в продаже — покажутся под расчётом сами */
-const PRODUCT_SEARCHES = ["зарядна станція", "інвертор"];
+/**
+ * Станции и ИБП из каталога: раздел «Електрика і резервне живлення» (товары Vitals и др.),
+ * а для товаров без этого раздела — поиск по названию. Появятся в продаже — покажутся под расчётом сами.
+ */
+const PRODUCT_QUERIES: Record<string, string>[] = [
+  { category: "zariadni-stantsii" },
+  { category: "invertory-dbzh" },
+  { search: "зарядна станція" },
+  { search: "інвертор" },
+];
 
 export async function loader({ context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const pages = await Promise.all(
-    PRODUCT_SEARCHES.map((search) =>
-      api.get<SearchPage<ProductListItem>>("/products/", { query: { search, page_size: 4 } }).catch(() => null),
+    PRODUCT_QUERIES.map((query) =>
+      api
+        .get<SearchPage<ProductListItem>>("/products/", { query: { ...query, page_size: 4 } })
+        .catch(() => null),
     ),
   );
   const seen = new Set<number>();
   const products = pages
     .flatMap((p) => p?.results ?? [])
-    .filter((p) => !/гідро|гидро/i.test(p.name) && !seen.has(p.id) && seen.add(p.id))
+    .filter((p) => !/гідро|гидро|генератор/i.test(p.name) && !seen.has(p.id) && seen.add(p.id))
     .slice(0, 4);
   return { products };
 }

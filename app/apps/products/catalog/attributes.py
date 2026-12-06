@@ -52,7 +52,7 @@ def extract(text: str, vertical_key: str) -> dict[str, str]:
             found["Кількість секцій"] = m.group(1)
         if m := PRESSURE_RE.search(text):
             found["Тиск"] = f"{_num(m.group(1))} бар"
-    if vertical_key in ("plumbing", "tools"):
+    if vertical_key in ("plumbing", "tools", "power"):
         if m := POWER_RE.search(text):
             unit = "кВт" if m.group(2).lower() in ("квт", "kw") else "Вт"
             found["Потужність"] = f"{_num(m.group(1))} {unit}"

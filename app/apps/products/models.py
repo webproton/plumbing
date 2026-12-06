@@ -151,6 +151,7 @@ class Category(TimeStampedModel):
         ("plumbing", "Сантехніка та опалення"),
         ("tools", "Інструмент"),
         ("bikes", "Велосипеди"),
+        ("power", "Електрика і резервне живлення"),
     ]
     parent = models.ForeignKey("self", on_delete=models.SET_NULL, blank=True, null=True,
                                related_name="children", verbose_name="Батьківська категорія")

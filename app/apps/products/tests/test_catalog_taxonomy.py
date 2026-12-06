@@ -131,3 +131,32 @@ def test_svit_mebliv_names(name, supplier_category, slug):
     """Реальные названия svit-mebliv.in.ua: раздел поставщика не перебивает тип товара из названия."""
     section, leaf = classify(f"{name} {supplier_category}", VERTICALS["furniture"])
     assert leaf.slug == slug
+
+
+@pytest.mark.parametrize(
+    "name, supplier_category, slug",
+    [
+        ("Генератор бензиновий інверторний Vitals IG 3.5b", "Силова техніка / Генератори", "heneratory"),
+        ("Генератор дизельний Vitals Master EST 7.0dsat dual power + ATS", "Генератори", "heneratory"),
+        ("Портативна зарядна станція Vitals Professional PSG-1800i Plus", "Силова техніка", "zariadni-stantsii"),
+        ("Портативна акумуляторна станція Vitals Professional PS 4500qc", "Силова техніка", "zariadni-stantsii"),
+        ("Джерело безперебійного живлення Vitals Master UL-1000sp", "Силова техніка / ДБЖ", "invertory-dbzh"),
+        ("Батарея акумуляторна Vitals AAGM-12100e", "АКБ для ДБЖ і інверторів", "akumuliatory"),
+        ("Батарея акумуляторна Vitals ALFP-12100ab", "АКБ для ДБЖ і інверторів", "akumuliatory"),
+        ("Стабілізатор напруги Vitals SRV-2000sv", "Стабілізатори напруги", "stabilizatory"),
+        ("Зарядний пристрій Vitals Master DS 12 LFP", "Зарядні пристрої", "zariadni-prystroi"),
+        ("Пуско-зарядний пристрій Vitals Master ST-300", "Зарядні пристрої", "zariadni-prystroi"),
+    ],
+)
+def test_vitals_power_names(name, supplier_category, slug):
+    """Реальные названия vitals.ua (силова техніка) раскладываются по разделам резервного питания."""
+    section, leaf = classify(f"{name} {supplier_category}", VERTICALS["power"])
+    assert leaf.slug == slug
+
+
+@pytest.mark.django_db
+def test_power_tree_and_attributes():
+    leaves = ensure_taxonomy(VERTICALS["power"])
+    assert leaves["heneratory"].parent.parent.slug == "elektryka-i-zhyvlennia"
+    assert leaves["elektryka-inshe"].name == "Електрика і резервне живлення: інше"
+    assert extract("Генератор бензиновий 3,5 кВт", "power")["Потужність"] == "3.5 кВт"
