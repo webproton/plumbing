@@ -174,13 +174,18 @@ def upsert_items(source: ImportSource, items: list[SourceItem], now) -> dict:
     }
 
 
-def _variant_index(seller):
-    variants = editable_variants(seller)
+def _variant_index(source):
+    """Наши варианты по штрихкоду и артикулу. Артикул из одних цифр у каждого поставщика свой (Vitals 119305 ≠
+    sanwell 119305): с товаром другого поставщика по нему не связываем — иначе чужая цена попадёт на товар."""
+    variants = editable_variants(source.seller)
+    foreign = set(
+        SupplierItem.objects.filter(variant__isnull=False).exclude(source=source).values_list("variant_id", flat=True)
+    )
     by_barcode, by_sku = {}, {}
     for vid, code, barcode in variants.values_list("id", "code", "barcode"):
         if barcode:
             by_barcode[barcode.strip().lower()] = vid
-        if code:
+        if code and not (code.strip().isdigit() and vid in foreign):
             by_sku[code.strip().lower()] = vid
     for vid, code in ProductBarcode.objects.filter(variant__in=variants).values_list("variant_id", "code"):
         by_barcode.setdefault(code.strip().lower(), vid)
@@ -189,7 +194,7 @@ def _variant_index(seller):
 
 def auto_link(source: ImportSource) -> int:
     """Связывает новые позиции с нашими вариантами по штрихкоду, затем по артикулу (точное совпадение)."""
-    by_barcode, by_sku = _variant_index(source.seller)
+    by_barcode, by_sku = _variant_index(source)
     taken = set(source.items.filter(variant__isnull=False).values_list("variant_id", flat=True))
     linked = []
     for item in source.items.filter(status=SupplierItem.NEW, variant__isnull=True).only("id", "barcode", "sku"):
@@ -505,7 +510,7 @@ def publish_items(source: ImportSource, item_ids, *, category: Category | None =
     visible = source.publish_new if visible is None else visible
     # корень/раздел направления → товары раскладываются по подкатегориям (products/catalog/taxonomy.py)
     categories = CategoryResolver(category or source.category)
-    by_barcode, by_sku = _variant_index(source.seller)
+    by_barcode, by_sku = _variant_index(source)
     taken = set(source.items.filter(variant__isnull=False).values_list("variant_id", flat=True))
     brands: dict = {}
     result = {"created": [], "linked": 0, "skipped": 0, "no_rate": {}}

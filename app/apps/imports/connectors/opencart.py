@@ -46,6 +46,8 @@ BIG_IMAGE = re.compile(
     re.IGNORECASE,
 )
 TAG = re.compile(r"<[^>]+>")
+SITEMAP_URL = re.compile(r"<url>(.*?)</url>", re.DOTALL)
+SITEMAP_LOC = re.compile(r"<loc>\s*([^<]+?)\s*</loc>")
 # один товар сайт показывает по многим адресам (в каждом разделе, с ?page=1) — главный адрес в canonical
 CANONICAL = re.compile(
     r"""<link[^>]+rel=["']canonical["'][^>]*href=["']([^"']+)["']|<link[^>]+href=["']([^"']+)["'][^>]*rel=["']canonical["']""",
@@ -165,6 +167,8 @@ class OpencartSiteAdapter(SiteAdapter):
         "Ссылка источника — главная страница сайта."
     )
     option_fields = {
+        "sitemap_url": gettext_lazy("Карта сайта (sitemap.xml) — брать товары из неё, без обхода разделов"),
+        "skip_sections": gettext_lazy("Пропускать адреса, где есть (по одному в строке), например /archiv/"),
         "start_urls": gettext_lazy("Разделы, с которых начать (по одному в строке; пусто — с главной)"),
         "max_products": gettext_lazy("Максимум товаров за синхронизацию (по умолчанию 3000)"),
         "delay_seconds": gettext_lazy("Пауза между запросами, сек (по умолчанию 0,5)"),
@@ -176,12 +180,31 @@ class OpencartSiteAdapter(SiteAdapter):
     def _page(self, url: str) -> str:
         return self.get(url).content.decode("utf-8", errors="replace")
 
+    def _lines(self, name: str) -> list[str]:
+        return [line.strip() for line in str(self.option(name, "") or "").splitlines() if line.strip()]
+
+    def _sitemap_products(self, sitemap: str, host: str) -> list[str]:
+        """Адреса товаров из карты сайта: у OpenCart товар — priority 1.0, разделы и статьи ниже. Главную не берём."""
+        found = []
+        for block in SITEMAP_URL.findall(self._page(sitemap)):
+            loc = SITEMAP_LOC.search(block)
+            url = html.unescape(loc.group(1)) if loc else ""
+            parts = urlsplit(url)
+            if "<priority>1.0" in block and parts.netloc == host and parts.path.strip("/"):
+                found.append(url)
+        if not found:
+            raise ConnectorError(_("В карте сайта нет товаров — проверьте ссылку на sitemap.xml"))
+        return found
+
     def catalog(self) -> FetchedCatalog:
         root = self.source.url
         if not root:
             raise ConnectorError(_("Укажите ссылку на главную страницу сайта поставщика"))
         host = urlsplit(root).netloc
-        starts = [u.strip() for u in str(self.option("start_urls", "") or "").splitlines() if u.strip()] or [root]
+        skip = self._lines("skip_sections")
+        sitemap = str(self.option("sitemap_url", "") or "").strip()
+        starts = self._sitemap_products(sitemap, host) if sitemap else self._lines("start_urls") or [root]
+        starts = [u for u in starts if not any(part in u for part in skip)]
         max_products = int(self.option("max_products", 3000) or 3000)
         max_pages = max(max_products * 3, 300)
         delay = float(self.option("delay_seconds", 0.5) or 0)
@@ -214,6 +237,8 @@ class OpencartSiteAdapter(SiteAdapter):
                 if item:
                     items.append(item)
                 continue
+            if sitemap:  # в карте сайта уже все товары — по ссылкам не ходим
+                continue
             links = []
             for href in LINK.findall(page):
                 link = urljoin(url, html.unescape(href)).split("#")[0]
@@ -222,6 +247,7 @@ class OpencartSiteAdapter(SiteAdapter):
                     and link not in seen
                     and not SKIP.search(link)
                     and link not in links
+                    and not any(part in link for part in skip)
                     and _last_segment(link) not in product_slugs
                 ):
                     links.append(link)
