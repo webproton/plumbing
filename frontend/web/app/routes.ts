@@ -71,6 +71,7 @@ export default [
 
     route("calculators", "routes/calc/index.tsx"),
     route("calculators/backup-power", "routes/calc/backup-power.tsx"),
+    route("calculators/heating", "routes/calc/heating.tsx"),
     route("demo", "routes/demo.tsx"),
     route("delivery", "routes/pages/delivery.tsx"),
     route("contacts", "routes/pages/contacts.tsx"),

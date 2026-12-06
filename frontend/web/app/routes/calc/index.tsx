@@ -1,4 +1,4 @@
-import { BatteryCharging } from "lucide-react";
+import { BatteryCharging, Flame } from "lucide-react";
 
 import { PageTitle } from "~/components/ui";
 import { DEFAULT_LANG, type Lang } from "~/i18n";
@@ -19,25 +19,35 @@ export function meta({ matches }: Route.MetaArgs) {
   ];
 }
 
+const CARDS = [
+  { to: "/calculators/backup-power", icon: BatteryCharging, title: "hubCard", text: "hubCardText", bg: "#262c3f", fg: "#ffe48a" },
+  { to: "/calculators/heating", icon: Flame, title: "hubHeat", text: "hubHeatText", bg: "#fff1e6", fg: "#ea580c" },
+] as const;
+
 /** Все калькуляторы магазина; новые добавляются сюда по мере готовности */
 export default function Calculators() {
   const tx = TEXT[useLang()];
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-4xl">
       <PageTitle subtitle={tx.hubLead}>{tx.hubTitle}</PageTitle>
-      <Link
-        to="/calculators/backup-power"
-        className="group flex items-start gap-4 rounded-[var(--radius-card)] border border-line bg-white p-5 hover:border-brand-500"
-      >
-        <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#262c3f] text-[#ffe48a]">
-          <BatteryCharging className="size-6" aria-hidden />
-        </span>
-        <span className="space-y-1">
-          <span className="block text-lg font-semibold group-hover:text-brand-700">{tx.hubCard}</span>
-          <span className="block text-muted">{tx.hubCardText}</span>
-          <span className="block pt-1 text-sm font-medium text-brand-700">{tx.hubOpen}</span>
-        </span>
-      </Link>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {CARDS.map(({ to, icon: Icon, title, text, bg, fg }) => (
+          <Link
+            key={to}
+            to={to}
+            className="group flex items-start gap-4 rounded-[var(--radius-card)] border border-line bg-white p-5 hover:border-ink"
+          >
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl" style={{ background: bg, color: fg }}>
+              <Icon className="size-6" aria-hidden />
+            </span>
+            <span className="space-y-1">
+              <span className="block text-lg font-semibold">{tx[title]}</span>
+              <span className="block text-muted">{tx[text]}</span>
+              <span className="block pt-1 text-sm font-medium text-brand-700">{tx.hubOpen}</span>
+            </span>
+          </Link>
+        ))}
+      </div>
       <p className="mt-6 text-sm text-muted">{tx.hubNext}</p>
     </div>
   );
