@@ -48,7 +48,7 @@ describe("robots.txt и sitemap.xml", () => {
       },
       "https://shop.ua",
     );
-    expect(xml.match(/<url>/g)).toHaveLength((6 + 1 + 1) * 2); // страницы + категория + товар, uk и ru
+    expect(xml.match(/<url>/g)).toHaveLength((7 + 1 + 1) * 2); // страницы + категория + товар, uk и ru
     expect(xml).toContain("<loc>https://shop.ua/ru/calculators/backup-power</loc>");
     expect(xml).toContain("<loc>https://shop.ua/product/kran-1-2</loc><lastmod>2026-10-20</lastmod>");
     expect(xml).toContain("<loc>https://shop.ua/ru/product/kran-1-2</loc>");
