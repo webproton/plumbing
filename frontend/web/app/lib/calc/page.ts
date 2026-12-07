@@ -58,11 +58,14 @@ export function numberFormat(lang: Lang) {
 /** Товар с характеристиками, которые нужны калькулятору (разобраны на сервере из названия и характеристик) */
 export type Spec<T> = T & { product: ProductListItem };
 
+/** Учебные товары демо-витрин: их нет на складе, в комплект не предлагаем */
+const isDemo = (p: ProductListItem) => /^DEMO-/.test(p.first_variant?.code ?? "");
+
 /** До 100 товаров раздела. Каталог недоступен — калькулятор всё равно считает, просто без товаров */
 export function calcProducts(api: Api, query: Record<string, string>): Promise<ProductListItem[]> {
   return api
     .get<SearchPage<ProductListItem>>("/products/", { query: { ...query, page_size: 100 } })
-    .then((p) => p.results)
+    .then((p) => p.results.filter((item) => !isDemo(item)))
     .catch(() => []);
 }
 

@@ -13,7 +13,7 @@ export function Th({ className, align, ...props }: ComponentProps<"th"> & { alig
   return (
     <th
       className={clsx(
-        "border-b border-line bg-surface px-4 py-2.5 text-xs font-semibold tracking-wide text-muted uppercase",
+        "border-b border-line bg-surface px-3 py-2.5 text-xs font-semibold tracking-wide text-muted uppercase",
         align === "right" ? "text-right" : "text-left",
         className,
       )}
@@ -25,7 +25,7 @@ export function Th({ className, align, ...props }: ComponentProps<"th"> & { alig
 export function Td({ className, align, ...props }: ComponentProps<"td"> & { align?: "right" }) {
   return (
     <td
-      className={clsx("border-b border-line px-4 py-2.5 align-middle last:border-b-0", align === "right" && "text-right tabular-nums", className)}
+      className={clsx("border-b border-line px-3 py-2.5 align-middle [tr:last-child>&]:border-b-0", align === "right" && "text-right whitespace-nowrap tabular-nums", className)}
       {...props}
     />
   );

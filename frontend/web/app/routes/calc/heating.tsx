@@ -21,10 +21,10 @@ import {
 } from "~/lib/calc/heating";
 import { CITIES, FUELS, HEAT_TEMPLATES, HEAT_TEXT, HOT_WATER, INSULATION, PLACEMENTS } from "~/lib/calc/heating.content";
 import { fill } from "~/lib/calc/backupPower.content";
-import { slim } from "~/lib/calc/page";
+import { calcProducts, slim } from "~/lib/calc/page";
 import { apiContext } from "~/lib/context.server";
 import { breadcrumbJsonLd } from "~/lib/seo";
-import type { ProductListItem, SearchPage } from "~/lib/types";
+import type { ProductListItem } from "~/lib/types";
 import type { RootData } from "~/root";
 
 import type { Route } from "./+types/heating";
@@ -42,11 +42,7 @@ const BOILER_CATEGORIES: Record<Fuel, string> = {
 
 export async function loader({ context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
-  const list = (query: Record<string, string>) =>
-    api
-      .get<SearchPage<ProductListItem>>("/products/", { query: { ...query, page_size: 60 } })
-      .then((p) => p.results.map(slim))
-      .catch(() => [] as ProductListItem[]);
+  const list = (query: Record<string, string>) => calcProducts(api, query).then((items) => items.map(slim));
   const [gas, electric, solid, tanks, pumps] = await Promise.all([
     list({ category: BOILER_CATEGORIES.gas }),
     list({ category: BOILER_CATEGORIES.electric }),

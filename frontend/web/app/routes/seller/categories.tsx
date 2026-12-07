@@ -66,7 +66,7 @@ export default function Categories({ loaderData }: Route.ComponentProps) {
       >
         <ArrowLeft className="size-4" aria-hidden /> {t("prod.nav")}
       </Link>
-      <PageTitle subtitle={t("cat.subtitle")}>{t("cat.nav")}</PageTitle>
+      <PageTitle subtitle={t("cat.subtitle")} help="categories">{t("cat.nav")}</PageTitle>
       <div className="space-y-3">
         {buildTree(loaderData.rows).map((root) => (
           <Card key={root.id} className="p-3">
