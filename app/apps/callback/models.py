@@ -16,6 +16,8 @@ class SiteSettings(models.Model):
     email = models.EmailField(verbose_name="Email", blank=True, null=True)
     telegram = models.URLField(verbose_name="Telegram", blank=True, null=True)
     whatsapp = models.URLField(verbose_name="WhatsApp", blank=True, null=True)
+    viber = models.CharField("Viber (номер)", max_length=20, blank=True, default="")
+    support_bot = models.URLField("Telegram-бот для вопросов", blank=True, default="")
 
     # Реквизиты для счёта на оплату (ручная оплата)
     legal_name = models.CharField("Получатель платежа", max_length=255, blank=True, default="")

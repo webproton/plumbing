@@ -1,8 +1,7 @@
-from django.db.models import Q
-
-from .search import compact_q, match_all
+from django.db.models import Exists, OuterRef, Q
 from django_filters import rest_framework as filters
 
+from .catalog.facets import brand_regex, ids_of_kind, ids_with_attributes, parse_attributes
 from .models import (
     Armrest,
     Ball,
@@ -17,9 +16,11 @@ from .models import (
     Mechanism,
     Pattern,
     Product,
+    ProductVariant,
     TypeOfProduct,
     UpholsteryMaterial,
 )
+from .search import compact_q, match_all
 
 
 class NumberInFilter(filters.BaseInFilter, filters.NumberFilter):
@@ -33,6 +34,11 @@ class ProductFilters(filters.FilterSet):
     brand = filters.ModelMultipleChoiceFilter(
         queryset=Brand.objects.all(), field_name="variants__brand__id", to_field_name="id", label="Brand"
     )
+
+    brand_name = filters.CharFilter(method="brand_name_filter", label="Brand name")
+    # вид товара внутри категории (catalog/kinds.py) и характеристики ?attr=Колір:Хром&attr=… — только вместе с category
+    kind = filters.CharFilter(method="kind_filter", label="Kind")
+    attr = filters.CharFilter(method="attr_filter", label="Attributes")
 
     material = filters.ModelMultipleChoiceFilter(
         queryset=MaterialProduct.objects.all(),
@@ -160,6 +166,23 @@ class ProductFilters(filters.FilterSet):
         return queryset.filter(
             Q(category__slug=value) | Q(category__parent__slug=value) | Q(category__parent__parent__slug=value)
         )
+
+    def brand_name_filter(self, queryset, name, value):
+        brands = Brand.objects.filter(name__iregex=brand_regex(value))
+        return queryset.filter(Exists(ProductVariant.objects.filter(product=OuterRef("pk"), available=True, brand__in=brands)))
+
+    def kind_filter(self, queryset, name, value):
+        category = self.data.get("category")
+        if not category:
+            return queryset
+        return queryset.filter(pk__in=ids_of_kind(Product.objects.all(), category, value))
+
+    def attr_filter(self, queryset, name, value):
+        category = self.data.get("category")
+        wanted = parse_attributes(self.data.getlist("attr") if hasattr(self.data, "getlist") else [value])
+        if not category or not wanted:
+            return queryset
+        return queryset.filter(pk__in=ids_with_attributes(Product.objects.all(), category, wanted))
 
     def search_filter(self, queryset, name, value):
         """Поиск по названию товара/варианта и бренду (слова в любом порядке, по-русски, синонимы — search.py),

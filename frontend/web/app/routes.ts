@@ -41,6 +41,7 @@ export default [
         route("products/:id", "routes/seller/product-edit.tsx"),
         route("labels", "routes/seller/labels.tsx"),
         route("settings", "routes/seller/settings.tsx"),
+        route("categories", "routes/seller/categories.tsx"),
         route("orders", "routes/seller/orders.tsx"),
         route("orders/:id", "routes/seller/order.tsx"),
         route("orders/:id/invoice", "routes/seller/order-invoice.tsx"),

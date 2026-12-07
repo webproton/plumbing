@@ -30,6 +30,7 @@ import { categoryOptions } from "~/lib/categories";
 import { thumb } from "~/lib/thumb";
 
 import type { Route } from "./+types/products";
+import { useSellerMe } from "./layout";
 
 export const meta: Route.MetaFunction = ({ matches }) => [{ title: tFromMatches(matches)("prod.nav") }];
 
@@ -221,6 +222,9 @@ function Rows({ results, categories }: { results: ManageProductRow[]; categories
                     <span className="min-w-0">
                       <span className="text-brand-700 block font-medium hover:underline">{p.name}</span>
                       <span className="text-muted block text-xs">
+                        {!p.photo && (
+                          <span className="text-danger mr-1.5 font-semibold">{t("prod.noPhoto")}</span>
+                        )}
                         {[
                           p.sku,
                           p.variants_count > 1
@@ -259,6 +263,7 @@ function Rows({ results, categories }: { results: ManageProductRow[]; categories
 export default function Products({ loaderData, actionData }: Route.ComponentProps) {
   const { results, page, pages, categories, facets } = loaderData;
   const t = useT();
+  const isAdmin = useSellerMe().is_superuser;
   const [params] = useSearchParams();
   const local = useLocalPath();
   const filterForm = useRef<HTMLFormElement>(null);
@@ -281,9 +286,16 @@ export default function Products({ loaderData, actionData }: Route.ComponentProp
         <PageTitle subtitle={t("prod.subtitle")} help="products">
           {t("prod.nav")}
         </PageTitle>
-        <ButtonLink to="/seller/products/new">
-          <Plus className="size-4" aria-hidden /> {t("prod.add")}
-        </ButtonLink>
+        <div className="flex flex-wrap gap-2">
+          {isAdmin && (
+            <ButtonLink to="/seller/categories" variant="secondary">
+              <Eye className="size-4" aria-hidden /> {t("cat.nav")}
+            </ButtonLink>
+          )}
+          <ButtonLink to="/seller/products/new">
+            <Plus className="size-4" aria-hidden /> {t("prod.add")}
+          </ButtonLink>
+        </div>
       </div>
 
       {sections.length > 1 && (
@@ -370,6 +382,7 @@ export default function Products({ loaderData, actionData }: Route.ComponentProp
             className="accent-brand-600 size-4"
           />
           {t("prod.noPhoto")}
+          {!!facets.no_photo && <Badge tone="danger">{facets.no_photo}</Badge>}
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input

@@ -16,6 +16,7 @@ from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
 from app.apps.storefronts.scope import depth
@@ -31,9 +32,17 @@ PHOTO_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
 ORDERING = {"name": "name", "-name": "-name", "price": "price_min", "-price": "-price_min", "new": "-created", "updated": "-modified", "brand": "brand_name"}  # fmt: skip
 
 
+NO_PHOTO = Q(photo="") | Q(photo__isnull=True)
+
+
 def in_category(category_id) -> Q:
     """Категория вместе с подкатегориями (дерево — до 3 уровней): «Змішувачі» — и «для кухні», и «для ванни»."""
     return Q(category_id=category_id) | Q(category__parent_id=category_id) | Q(category__parent__parent_id=category_id)
+
+
+class IsSuperuser(BasePermission):
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated and request.user.is_superuser)
 
 
 class CanEditProduct(IsWarehouseStaff):
@@ -189,6 +198,19 @@ class ProductSerializer(serializers.ModelSerializer):
         return product
 
 
+class CategorySwitchSerializer(serializers.ModelSerializer):
+    depth = serializers.SerializerMethodField()
+    count = serializers.IntegerField(source="own", read_only=True)  # товары прямо в ней, без подкатегорий
+
+    class Meta:
+        model = Category
+        fields = ["id", "slug", "name", "parent", "depth", "count", "hidden"]
+        read_only_fields = ["slug", "name", "parent"]
+
+    def get_depth(self, category) -> int:
+        return depth(category)
+
+
 class BulkSerializer(serializers.Serializer):
     ids = serializers.ListField(child=serializers.IntegerField(), allow_empty=False, max_length=500)
     action = serializers.ChoiceField(choices=["show", "hide", "category"])
@@ -274,7 +296,7 @@ class ManageProductViewSet(viewsets.ModelViewSet):
         if p.get("visible") in ("1", "0"):
             qs = qs.filter(visible=p["visible"] == "1")
         if p.get("no_photo") == "1":
-            qs = qs.filter(Q(photo="") | Q(photo__isnull=True))
+            qs = qs.filter(NO_PHOTO)
         if p.get("in_stock") == "1":
             qs = qs.filter(stock__gt=0)
         sku = ProductVariant.objects.filter(product=OuterRef("pk")).order_by("id").values("code")[:1]
@@ -311,6 +333,7 @@ class ManageProductViewSet(viewsets.ModelViewSet):
             {
                 "categories": sorted(categories, key=lambda c: (c["depth"], -c["count"], c["name"])),
                 "brands": [{"name": b["brand__name"], "count": b["n"]} for b in brands],
+                "no_photo": products.filter(NO_PHOTO).count(),
             }
         )
 
@@ -407,6 +430,20 @@ class ManageProductViewSet(viewsets.ModelViewSet):
             if kind == "show":
                 _announce(list(products.values_list("pk", flat=True)))
         return Response({"changed": changed})
+
+
+class ManageCategoryViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
+    """Что показывать на сайте: категории с числом видимых товаров; PATCH {hidden} — выключить / включить."""
+
+    serializer_class = CategorySwitchSerializer
+    permission_classes = [IsSuperuser]
+    pagination_class = None
+    http_method_names = ["get", "patch", "head", "options"]
+
+    def get_queryset(self):
+        visible = Product.objects.filter(variants__available=True, category=OuterRef("pk")).order_by()
+        count = visible.values("category").annotate(n=Count("pk", distinct=True)).values("n")
+        return Category.objects.select_related("parent__parent").annotate(own=Coalesce(Subquery(count), 0)).order_by("name")
 
 
 class ManageVariantViewSet(mixins.UpdateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):

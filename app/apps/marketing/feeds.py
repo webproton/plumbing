@@ -20,6 +20,7 @@ from django.db.models import Prefetch
 from django.utils import timezone
 
 from app.apps.products.models import Product, ProductPhoto, ProductVariant
+from app.apps.storefronts.scope import scope_products
 from app.apps.warehouse.labels import is_ean13
 
 G = "http://base.google.com/ns/1.0"
@@ -62,7 +63,11 @@ def plain(text: str | None, limit: int = 5000) -> str:
 
 def offers() -> list[Offer]:
     variants = (
-        ProductVariant.objects.filter(available=True, price__isnull=False, product__name__isnull=False)
+        ProductVariant.objects.filter(
+            available=True,
+            price__isnull=False,
+            product__in=scope_products(Product.objects.filter(name__isnull=False), None),
+        )
         .select_related("product__category", "brand")
         .prefetch_related(Prefetch("product__photos", queryset=ProductPhoto.objects.order_by("id")))
         .order_by("product_id", "id")

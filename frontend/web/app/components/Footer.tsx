@@ -1,4 +1,5 @@
 import { Link, useT } from "~/i18n/react";
+import { viberLink } from "~/lib/format";
 import type { SiteSettings } from "~/lib/types";
 
 export function Footer({
@@ -29,7 +30,8 @@ export function Footer({
           <p className="font-semibold">{t("footer.contact")}</p>
           {settings?.phone && <a href={`tel:${settings.phone}`} className="block text-muted hover:text-ink">{settings.phone}</a>}
           {settings?.email && <a href={`mailto:${settings.email}`} className="block text-muted hover:text-ink">{settings.email}</a>}
-          {settings?.telegram && <p className="text-muted">Telegram: {settings.telegram}</p>}
+          {settings?.telegram && <a href={settings.telegram} target="_blank" rel="noreferrer" className="block text-muted hover:text-ink">Telegram</a>}
+          {settings?.viber && <a href={viberLink(settings.viber)} className="block text-muted hover:text-ink">Viber</a>}
           {settings?.pickup_address && <p className="text-muted">{settings.pickup_address}</p>}
           {settings?.opening_hours && <p className="text-muted">{settings.opening_hours}</p>}
         </div>

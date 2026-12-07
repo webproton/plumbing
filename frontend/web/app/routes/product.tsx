@@ -1,11 +1,11 @@
-import { Heart, ImageOff, PackageCheck, PackageX, Truck } from "lucide-react";
+import { Heart, ImageOff, LayoutGrid, PackageCheck, PackageX, Truck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { data, useFetcher, useSearchParams } from "react-router";
 
 import { AddToCartButton } from "~/components/AddToCartButton";
 import { Price } from "~/components/Price";
 import { QuantityStepper } from "~/components/QuantityStepper";
-import { Badge, Button } from "~/components/ui";
+import { Badge, Button, ButtonLink } from "~/components/ui";
 import { langFromRequest, localizePath, makeT, type TFunction } from "~/i18n";
 import { Link, useLocalPath, useT } from "~/i18n/react";
 import { trackEvent } from "~/lib/analytics";
@@ -220,6 +220,12 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                 />
                 {user && <WishlistButton variantId={variant.id} />}
               </div>
+
+              {product.category && (
+                <ButtonLink to={`/catalog?category=${product.category.slug}`} variant="secondary">
+                  <LayoutGrid className="size-4" aria-hidden /> {t("product.sameCategory")}
+                </ButtonLink>
+              )}
 
               <p className="flex items-center gap-2 text-sm text-muted">
                 <Truck className="size-4" aria-hidden /> {t("product.deliveryNote")}

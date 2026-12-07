@@ -24,10 +24,10 @@ export function isPrivatePath(base: string): boolean {
 }
 
 /**
- * Параметры, с которыми страница для поиска — отдельная (категория, номер страницы).
+ * Параметры, с которыми страница для поиска — отдельная (категория, вид товара, номер страницы).
  * Сортировка, фильтр цены, выбранный вариант товара — та же страница: canonical без них.
  */
-const INDEXED_PARAMS: Record<string, string[]> = { "/catalog": ["category", "page"] };
+const INDEXED_PARAMS: Record<string, string[]> = { "/catalog": ["category", "kind", "page"] };
 
 export function canonicalSearch(base: string, search: string): string {
   const source = new URLSearchParams(search);
