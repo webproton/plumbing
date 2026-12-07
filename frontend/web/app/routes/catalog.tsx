@@ -1,6 +1,7 @@
 import { PackageSearch, SlidersHorizontal } from "lucide-react";
 import { Form, useNavigation, useSubmit } from "react-router";
 
+import { CategoryNav } from "~/components/CategoryNav";
 import { Pagination } from "~/components/Pagination";
 import { ProductCard } from "~/components/ProductCard";
 import { Button, EmptyState, Input, PageTitle, SearchBox, Select, SuggestionNote } from "~/components/ui";
@@ -91,6 +92,15 @@ export default function Catalog({ loaderData }: Route.ComponentProps) {
   const loading = navigation.state === "loading" && navigation.location?.pathname === "/catalog";
   const category = categories.find((c) => c.slug === filters.category);
 
+  /** Другая категория — цена и сортировка остаются, поиск и номер страницы сбрасываются */
+  const categoryHref = (slug: string) => {
+    const { min_price, max_price, ordering } = filters;
+    const query = new URLSearchParams(
+      Object.entries({ category: slug, min_price, max_price, ordering }).filter(([, value]) => value),
+    );
+    return query.size ? `/catalog?${query}` : "/catalog";
+  };
+
   return (
     <div>
       <PageTitle subtitle={`${count} ${pluralize(count, t("plural.product"))}`}>
@@ -100,79 +110,72 @@ export default function Catalog({ loaderData }: Route.ComponentProps) {
       </PageTitle>
 
       <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
-        <Form
-          method="get"
-          className="border-line space-y-5 self-start rounded-2xl border bg-white p-4 lg:sticky lg:top-24"
-          onChange={(e) => {
-            // списки применяются сразу, текстовые поля — по Enter или кнопке
-            if ((e.target as HTMLElement).tagName === "SELECT") {
-              submit(e.currentTarget, { preventScrollReset: true, replace: true });
-            }
-          }}
-        >
-          <p className="flex items-center gap-2 font-semibold">
-            <SlidersHorizontal className="size-4" aria-hidden /> {t("catalog.filters")}
-          </p>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-medium">{t("catalog.search")}</span>
-            <SearchBox
-              name="search"
-              defaultValue={filters.search}
-              placeholder={t("catalog.searchPlaceholder")}
-            />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-medium">{t("catalog.category")}</span>
-            <Select name="category" defaultValue={filters.category}>
-              <option value="">{t("catalog.allCategories")}</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.slug}>
-                  {"— ".repeat(c.depth ?? 0)}
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <fieldset className="space-y-1.5">
-            <legend className="text-sm font-medium">{t("catalog.price")}</legend>
-            <div className="flex gap-2">
-              <Input
-                name="min_price"
-                type="number"
-                min={0}
-                inputMode="numeric"
-                placeholder={t("catalog.priceFrom")}
-                defaultValue={filters.min_price}
+        <aside className="space-y-4 self-start">
+          <CategoryNav categories={categories} current={filters.category} href={categoryHref} />
+          <Form
+            key={filters.category}
+            method="get"
+            className="border-line space-y-5 rounded-2xl border bg-white p-4"
+            onChange={(e) => {
+              // списки применяются сразу, текстовые поля — по Enter или кнопке
+              if ((e.target as HTMLElement).tagName === "SELECT") {
+                submit(e.currentTarget, { preventScrollReset: true, replace: true });
+              }
+            }}
+          >
+            <p className="flex items-center gap-2 font-semibold">
+              <SlidersHorizontal className="size-4" aria-hidden /> {t("catalog.filters")}
+            </p>
+            <label className="block space-y-1.5">
+              <span className="text-sm font-medium">{t("catalog.search")}</span>
+              <SearchBox
+                name="search"
+                defaultValue={filters.search}
+                placeholder={t("catalog.searchPlaceholder")}
               />
-              <Input
-                name="max_price"
-                type="number"
-                min={0}
-                inputMode="numeric"
-                placeholder={t("catalog.priceTo")}
-                defaultValue={filters.max_price}
-              />
-            </div>
-          </fieldset>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-medium">{t("catalog.sort")}</span>
-            <Select name="ordering" defaultValue={filters.ordering}>
-              {SORTS.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {t(s.label)}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <Button type="submit" variant="secondary" className="w-full">
-            {t("common.show")}
-          </Button>
-          {(filters.search || filters.category || filters.min_price || filters.max_price) && (
-            <Link to="/catalog" className="text-brand-600 block text-center text-sm hover:underline">
-              {t("catalog.reset")}
-            </Link>
-          )}
-        </Form>
+            </label>
+            {filters.category && <input type="hidden" name="category" value={filters.category} />}
+            <fieldset className="space-y-1.5">
+              <legend className="text-sm font-medium">{t("catalog.price")}</legend>
+              <div className="flex gap-2">
+                <Input
+                  name="min_price"
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  placeholder={t("catalog.priceFrom")}
+                  defaultValue={filters.min_price}
+                />
+                <Input
+                  name="max_price"
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  placeholder={t("catalog.priceTo")}
+                  defaultValue={filters.max_price}
+                />
+              </div>
+            </fieldset>
+            <label className="block space-y-1.5">
+              <span className="text-sm font-medium">{t("catalog.sort")}</span>
+              <Select name="ordering" defaultValue={filters.ordering}>
+                {SORTS.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {t(s.label)}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <Button type="submit" variant="secondary" className="w-full">
+              {t("common.show")}
+            </Button>
+            {(filters.search || filters.category || filters.min_price || filters.max_price) && (
+              <Link to="/catalog" className="text-brand-600 block text-center text-sm hover:underline">
+                {t("catalog.reset")}
+              </Link>
+            )}
+          </Form>
+        </aside>
 
         <section
           aria-busy={loading}

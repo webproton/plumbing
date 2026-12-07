@@ -81,7 +81,7 @@ def offers() -> list[Offer]:
         pictures = [_absolute(v.photo.url) if v.photo else None, _absolute(p.photo.url) if p.photo else None]
         pictures += [_absolute(ph.photo.url) for ph in p.photos.all() if ph.photo]
         pictures = list(dict.fromkeys(x for x in pictures if x))[:10]
-        stock = max(v.stock - v.reserved, Decimal(0))
+        stock = max(v.stock - v.reserved, v.supplier_qty or Decimal(0), Decimal(0))
         result.append(
             Offer(
                 id=v.pk,
@@ -90,6 +90,7 @@ def offers() -> list[Offer]:
                 url=f"{_base()}/product/{p.slug}" + (f"?v={v.pk}" if several else ""),
                 price=v.price.quantize(Decimal("0.01")),
                 old_price=v.original_price.quantize(Decimal("0.01")) if v.discount and v.original_price else None,
+                # как на странице товара: есть у поставщика — тоже «в наличии» (Google сверяет фид со страницей)
                 in_stock=stock > 0,
                 quantity=int(stock),
                 pictures=pictures,
