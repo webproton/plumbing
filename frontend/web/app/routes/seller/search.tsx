@@ -52,7 +52,7 @@ export default function CabinetSearch({ loaderData, actionData }: Route.Componen
 
   return (
     <div className="space-y-5">
-      <PageTitle subtitle={t("search.cabinet.subtitle")}>{t("search.cabinet.title")}</PageTitle>
+      <PageTitle subtitle={t("search.cabinet.subtitle")} help="search">{t("search.cabinet.title")}</PageTitle>
       <Form method="get">
         <SearchBox
           key={query}

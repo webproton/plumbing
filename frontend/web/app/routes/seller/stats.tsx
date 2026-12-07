@@ -127,7 +127,7 @@ export default function SellerStats({ loaderData }: Route.ComponentProps) {
   const chart = bars(stats, lang);
   return (
     <div className="space-y-6">
-      <PageTitle>{t("st.title")}</PageTitle>
+      <PageTitle help="stats">{t("st.title")}</PageTitle>
 
       <nav className="flex flex-wrap gap-2" aria-label={t("st.period")}>
         {PERIODS.map((p) => (

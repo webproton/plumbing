@@ -1,5 +1,6 @@
 import { CheckCircle2, CircleHelp, ListChecks } from "lucide-react";
 
+import sizes from "~/assets/help/sizes.json";
 import { HELP } from "~/components/seller/help-content";
 import { Card, PageTitle } from "~/components/ui";
 import { tFromMatches } from "~/i18n";
@@ -8,6 +9,23 @@ import { Link, useLang } from "~/i18n/react";
 import type { Route } from "./+types/help";
 
 export const meta: Route.MetaFunction = ({ matches }) => [{ title: tFromMatches(matches)("help.nav") }];
+
+const SHOTS = import.meta.glob<string>("../../assets/help/*.webp", { eager: true, query: "?url", import: "default" });
+
+/** Знімок екрана; розміри відомі наперед, щоб якорі не з'їжджали, поки фото вантажаться */
+function Shot({ name, text }: { name: string; text: string }) {
+  const key = `${name}.${useLang()}` as keyof typeof sizes;
+  const src = SHOTS[`../../assets/help/${key}.webp`];
+  const [width, height] = sizes[key];
+  return (
+    <figure className="mt-4 max-w-3xl">
+      <a href={src} target="_blank" rel="noreferrer" className="border-line block overflow-hidden rounded-xl border">
+        <img src={src} width={width} height={height} alt={text} loading="lazy" className="block h-auto w-full" />
+      </a>
+      <figcaption className="text-muted mt-1.5 text-sm">{text}</figcaption>
+    </figure>
+  );
+}
 
 /** Довідка кабінету: швидкий старт, розділи (якорі для кнопок «Як це працює?») і часті проблеми */
 export default function Help() {
@@ -70,6 +88,9 @@ export default function Help() {
             )}
           </div>
           <p className="text-muted mt-1">{s.intro}</p>
+          {s.images?.map((img) => (
+            <Shot key={img.name} {...img} />
+          ))}
           {s.steps && (
             <>
               <h3 className="mt-4 text-sm font-semibold">{help.stepsTitle}</h3>

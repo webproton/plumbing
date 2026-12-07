@@ -22,7 +22,7 @@ export function Header({ siteName, ownBrand = false, user, cartCount, categories
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/90 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:gap-6">
-        <details className="relative md:hidden">
+        <details className="relative lg:hidden">
           <summary className="grid size-10 cursor-pointer list-none place-items-center rounded-xl hover:bg-brand-50" aria-label={t("nav.menu")}>
             <Menu className="size-5" />
           </summary>
@@ -49,7 +49,8 @@ export function Header({ siteName, ownBrand = false, user, cartCount, categories
             <HouseDrop className="size-9 shrink-0 text-brand-600" />
             <span className="min-w-0 leading-none">
               <span className="block truncate text-xl font-extrabold tracking-[-0.03em] text-ink">{siteName}</span>
-              <span className="mt-1 hidden truncate text-xs text-muted lg:block">{t("site.tagline")}</span>
+              {/* с телефоном девизу нет места: шапка не помещалась на ноутбуке */}
+              {!phone && <span className="mt-1 hidden truncate text-xs text-muted lg:block">{t("site.tagline")}</span>}
             </span>
           </Link>
         ) : (
@@ -62,7 +63,7 @@ export function Header({ siteName, ownBrand = false, user, cartCount, categories
           </Link>
         )}
 
-        <nav className="hidden items-center gap-5 text-sm font-medium md:flex">
+        <nav className="hidden items-center gap-5 text-sm font-medium lg:flex">
           <NavLink to="/catalog" className={navClass}>{t("nav.catalog")}</NavLink>
           <NavLink to="/calculators" className={navClass}>{t("nav.calculators")}</NavLink>
           <NavLink to="/delivery" className={navClass}>{t("nav.delivery")}</NavLink>
@@ -82,9 +83,13 @@ export function Header({ siteName, ownBrand = false, user, cartCount, categories
 
         <div className="ml-auto flex items-center gap-1 sm:ml-0">
           {phone && (
-            <a href={`tel:${phone}`} className="hidden items-center gap-2 px-2 text-sm font-medium lg:flex">
+            <a
+              href={`tel:${phone}`}
+              aria-label={phone}
+              className="hidden items-center gap-2 px-2 text-sm font-medium whitespace-nowrap lg:flex"
+            >
               <Phone className="size-4 text-brand-600" aria-hidden />
-              {phone}
+              <span className="hidden xl:inline">{phone}</span>
             </a>
           )}
           <IconLink to="/catalog" label={t("nav.search")} className="sm:hidden">

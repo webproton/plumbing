@@ -484,7 +484,7 @@ export default function Purchase({ loaderData, actionData }: Route.ComponentProp
 
   return (
     <div className="space-y-5 pb-24">
-      <PageTitle subtitle={t("pur.subtitle")}>
+      <PageTitle subtitle={t("pur.subtitle")} help="purchase">
         {view === "order" ? t("pur.orderTitle") : t("pur.nav")}
       </PageTitle>
       {actionData?.message && <Alert tone={actionData.ok ? "success" : "danger"}>{actionData.message}</Alert>}

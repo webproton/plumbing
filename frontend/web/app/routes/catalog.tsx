@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Form, useNavigation, useSubmit } from "react-router";
 
 import { CategoryNav } from "~/components/CategoryNav";
+import { CalcLink } from "~/components/calc/CalcLink";
 import { CategoryTiles } from "~/components/CategoryTiles";
 import { Pagination } from "~/components/Pagination";
 import { ProductCard } from "~/components/ProductCard";
@@ -281,6 +282,7 @@ export default function Catalog({ loaderData }: Route.ComponentProps) {
               href={`/catalog?search=${encodeURIComponent(loaderData.did_you_mean)}`}
             />
           )}
+          {!filters.search && <CalcLink category={filters.category} />}
           {!filters.search && (
             <CategoryTiles key={filters.category} tiles={facets.tiles} kind={filters.kind} href={tileHref} />
           )}

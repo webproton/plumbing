@@ -1,4 +1,4 @@
-import { BatteryCharging, Flame } from "lucide-react";
+import { BatteryCharging, Droplets, Flame, Heater, Waves } from "lucide-react";
 
 import { PageTitle } from "~/components/ui";
 import { DEFAULT_LANG, type Lang } from "~/i18n";
@@ -22,6 +22,9 @@ export function meta({ matches }: Route.MetaArgs) {
 const CARDS = [
   { to: "/calculators/backup-power", icon: BatteryCharging, title: "hubCard", text: "hubCardText", bg: "#262c3f", fg: "#ffe48a" },
   { to: "/calculators/heating", icon: Flame, title: "hubHeat", text: "hubHeatText", bg: "#fff1e6", fg: "#ea580c" },
+  { to: "/calculators/radiators", icon: Heater, title: "hubRad", text: "hubRadText", bg: "#fdeaea", fg: "#dc2626" },
+  { to: "/calculators/pump", icon: Droplets, title: "hubPump", text: "hubPumpText", bg: "#e3f3fc", fg: "#0284c7" },
+  { to: "/calculators/warm-floor", icon: Waves, title: "hubFloor", text: "hubFloorText", bg: "#fdf3d7", fg: "#b45309" },
 ] as const;
 
 /** Все калькуляторы магазина; новые добавляются сюда по мере готовности */

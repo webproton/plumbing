@@ -108,7 +108,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
 
   return (
     <div className="max-w-4xl space-y-5">
-      <PageTitle subtitle={t("set.subtitle")}>{t("set.nav")}</PageTitle>
+      <PageTitle subtitle={t("set.subtitle")} help="settings">{t("set.nav")}</PageTitle>
       {actionData?.ok && <Alert tone="success">{t("prod.saved")}</Alert>}
       {errors.form && <Alert tone="danger">{errors.form}</Alert>}
       <Form method="post" className="space-y-5">

@@ -1,0 +1,130 @@
+{
+  "orders.uk": [
+    1155,
+    496
+  ],
+  "order.uk": [
+    9216,
+    3
+  ],
+  "friend.uk": [
+    2816,
+    1
+  ],
+  "stats.uk": [
+    11008,
+    3
+  ],
+  "products.uk": [
+    7936,
+    3
+  ],
+  "stock.uk": [
+    10752,
+    2
+  ],
+  "purchase.uk": [
+    14336,
+    3
+  ],
+  "prices.uk": [
+    256,
+    3
+  ],
+  "document.uk": [
+    2304,
+    4
+  ],
+  "operations.uk": [
+    15104,
+    3
+  ],
+  "scanner.uk": [
+    7424,
+    1
+  ],
+  "import.uk": [
+    2816,
+    2
+  ],
+  "source.uk": [
+    5120,
+    3
+  ],
+  "categories.uk": [
+    14080,
+    3
+  ],
+  "settings.uk": [
+    14592,
+    2
+  ],
+  "search.uk": [
+    10752,
+    1
+  ],
+  "orders.ru": [
+    1155,
+    496
+  ],
+  "order.ru": [
+    9216,
+    3
+  ],
+  "friend.ru": [
+    2816,
+    1
+  ],
+  "stats.ru": [
+    11008,
+    3
+  ],
+  "products.ru": [
+    7936,
+    3
+  ],
+  "stock.ru": [
+    10752,
+    2
+  ],
+  "purchase.ru": [
+    14336,
+    3
+  ],
+  "prices.ru": [
+    256,
+    3
+  ],
+  "document.ru": [
+    2304,
+    4
+  ],
+  "operations.ru": [
+    15104,
+    3
+  ],
+  "scanner.ru": [
+    7424,
+    1
+  ],
+  "import.ru": [
+    2816,
+    2
+  ],
+  "source.ru": [
+    5120,
+    3
+  ],
+  "categories.ru": [
+    14080,
+    3
+  ],
+  "settings.ru": [
+    14592,
+    2
+  ],
+  "search.ru": [
+    10752,
+    1
+  ]
+}

@@ -1,7 +1,8 @@
-import { Flame, TreePine, TriangleAlert, Zap } from "lucide-react";
+import { Flame, TreePine, Zap } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { CallbackForm } from "~/components/CallbackForm";
+import { KitSlot, Tile, Warn } from "~/components/calc/Shell";
 import { Choice, Slider } from "~/components/calc/Slider";
 import { ProductCard } from "~/components/ProductCard";
 import { Select } from "~/components/ui";
@@ -20,9 +21,10 @@ import {
 } from "~/lib/calc/heating";
 import { CITIES, FUELS, HEAT_TEMPLATES, HEAT_TEXT, HOT_WATER, INSULATION, PLACEMENTS } from "~/lib/calc/heating.content";
 import { fill } from "~/lib/calc/backupPower.content";
+import { calcProducts, slim } from "~/lib/calc/page";
 import { apiContext } from "~/lib/context.server";
 import { breadcrumbJsonLd } from "~/lib/seo";
-import type { ProductListItem, SearchPage } from "~/lib/types";
+import type { ProductListItem } from "~/lib/types";
 import type { RootData } from "~/root";
 
 import type { Route } from "./+types/heating";
@@ -40,11 +42,7 @@ const BOILER_CATEGORIES: Record<Fuel, string> = {
 
 export async function loader({ context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
-  const list = (query: Record<string, string>) =>
-    api
-      .get<SearchPage<ProductListItem>>("/products/", { query: { ...query, page_size: 60 } })
-      .then((p) => p.results)
-      .catch(() => [] as ProductListItem[]);
+  const list = (query: Record<string, string>) => calcProducts(api, query).then((items) => items.map(slim));
   const [gas, electric, solid, tanks, pumps] = await Promise.all([
     list({ category: BOILER_CATEGORIES.gas }),
     list({ category: BOILER_CATEGORIES.electric }),
@@ -407,33 +405,6 @@ function pickKit(data: Route.ComponentProps["loaderData"], house: House, r: Heat
   const tanks = data.tanks.filter((p) => (litresFromName(p.name) ?? 0) >= r.tankLitres);
   const tank = needTank && tanks.length ? cheapest(tanks, (p) => litresFromName(p.name) ?? 0) : undefined;
   return { boiler, pump, tank };
-}
-
-function KitSlot({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <p className="mb-2 text-sm font-medium text-muted">{label}</p>
-      {children}
-    </div>
-  );
-}
-
-function Tile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-line bg-white p-3">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="mt-0.5 font-semibold tabular-nums">{value}</dd>
-    </div>
-  );
-}
-
-function Warn({ text }: { text: string }) {
-  return (
-    <p className="flex gap-2 text-sm">
-      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-      <span>{text}</span>
-    </p>
-  );
 }
 
 /** Куда уходит тепло: орієнтовний розподіл тепловтрат неутепленого будинку */
