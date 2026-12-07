@@ -1,3 +1,5 @@
+import re
+
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 
@@ -11,7 +13,7 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
         model = SiteSettings
         # ID пикселей и код Google — публичные (видны в коде любой страницы), нужны витрине
         fields = (
-            "phone", "email", "telegram", "whatsapp", "ga4_id", "gtm_id", "meta_pixel_id", "tiktok_pixel_id",
+            "phone", "email", "telegram", "whatsapp", "viber", "support_bot", "ga4_id", "gtm_id", "meta_pixel_id", "tiktok_pixel_id",
             "google_site_verification", "pickup_address", "opening_hours", "google_business_url",
         )  # fmt: skip
         read_only_fields = fields
@@ -43,6 +45,17 @@ def _id_validator(field):
     return validate
 
 
+def telegram_link(value: str) -> str:
+    """@имя, t.me/имя, https://t.me/имя или номер +380… → ссылка https://t.me/…"""
+    name = re.sub(r"^(https?://)?(www\.)?(t\.me|telegram\.me)/", "", value.strip(), flags=re.I).lstrip("@")
+    phone = re.sub(r"[\s()-]", "", name)
+    if re.fullmatch(r"\+?\d{9,15}", phone):
+        return f"https://t.me/{validate_phone_number(phone)}"
+    if not re.fullmatch(r"\w{4,32}/?(\?start=[\w-]{1,64})?", name, flags=re.ASCII):
+        raise serializers.ValidationError(_("Telegram: имя вида @shop или номер телефона"))
+    return f"https://t.me/{name}"
+
+
 STRICT_FORMAT_FIELDS = (
     "ga4_id",
     "gtm_id",
@@ -59,7 +72,7 @@ class ShopSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = SiteSettings
         fields = [
-            "phone", "email", "telegram", "whatsapp",
+            "phone", "email", "telegram", "whatsapp", "viber", "support_bot",
             "legal_name", "tax_id", "iban", "bank_name", "legal_address", "vat_payer", "invoice_note",
             "np_sender_city_ref", "np_sender_city_name", "np_sender_warehouse_ref", "np_sender_warehouse_name",
             "np_sender_phone",
@@ -72,6 +85,19 @@ class ShopSettingsSerializer(serializers.ModelSerializer):
             "phone": {"required": False},
             **{f: {"max_length": None} for f in STRICT_FORMAT_FIELDS},
         }
+
+    # пишут как привыкли: @имя или номер — ссылку собираем сами
+    telegram = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=200)
+    support_bot = serializers.CharField(required=False, allow_blank=True, max_length=200)
+
+    def validate_telegram(self, value):
+        return telegram_link(value) if value else None
+
+    def validate_support_bot(self, value):
+        return telegram_link(value) if value else ""
+
+    def validate_viber(self, value):
+        return validate_phone_number(value) if value else ""
 
     def validate_iban(self, value):
         value = value.replace(" ", "").upper()

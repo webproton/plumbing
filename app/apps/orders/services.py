@@ -11,7 +11,7 @@
 """
 
 import logging
-from decimal import Decimal
+from decimal import ROUND_UP, Decimal
 
 from django.db import transaction
 from django.utils.translation import gettext as _
@@ -126,6 +126,71 @@ def create_order_from_cart(
 
 def _discounted(price: Decimal, percent: int) -> Decimal:
     return (price * (100 - percent) / 100).quantize(Decimal("0.01")) if percent else price
+
+
+# «Цена для своих» (родные, знакомые): закупка, а где её нет — обычная цена минус столько процентов.
+# 10 % первым: у поставщиков с одной РРЦ настоящая скидка неизвестна, больше — риск продать в минус
+FRIEND_PERCENTS = (10, 12, 15)
+
+
+def _friend_unit_price(item: OrderItem, percent: int) -> tuple[Decimal, bool]:
+    """(цена для своих, известна ли закупка). Дороже обычной не бывает; копейки — вверх, чтобы не ниже закупки."""
+    regular = item.regular_price if item.regular_price is not None else item.unit_price
+    cost = item.unit_cost if item.unit_cost is not None else item.variant.cost_price
+    if cost and cost > 0:
+        return min(regular, cost.quantize(Decimal("0.01"), rounding=ROUND_UP)), True
+    return _discounted(regular, percent), False
+
+
+def _friend_price_open(order: Order) -> bool:
+    """Менять цену можно, пока заказ не оплачен, не отгружен и нет ТТН (в ней уже стоит сумма)."""
+    return (
+        order.status_order == Order.STATUS.in_processing
+        and order.payment_status == Order.PAYMENT_STATUS.waiting_for_payment
+        and not order.ttn
+    )
+
+
+def friend_price_info(order: Order) -> dict:
+    """Для карточки заказа: сколько выйдет при каждом проценте и у скольких позиций закупка известна."""
+    items = list(order.items.all())
+    options = []
+    for percent in FRIEND_PERCENTS:
+        total = sum((_friend_unit_price(i, percent)[0] * i.quantity for i in items), Decimal(0))
+        options.append({"percent": percent, "total": str(total.quantize(Decimal("0.01")))})
+    regular = sum(((i.unit_price if i.regular_price is None else i.regular_price) * i.quantity for i in items), Decimal(0))
+    return {
+        "applied": any(i.regular_price is not None for i in items),
+        "allowed": _friend_price_open(order),
+        "with_cost": sum(_friend_unit_price(i, 0)[1] for i in items),
+        "without_cost": sum(not _friend_unit_price(i, 0)[1] for i in items),
+        "regular_total": str(regular.quantize(Decimal("0.01"))),
+        "options": options,
+    }
+
+
+@transaction.atomic
+def set_friend_price(order: Order, percent: int | None) -> Order:
+    """percent из FRIEND_PERCENTS — пересчитать заказ «для своих»; None — вернуть обычную цену. Писем не шлёт."""
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    if not _friend_price_open(order):
+        raise ValidationError({"detail": _("Ціну можна змінити, поки замовлення нове, не оплачене і без ТТН")})
+    if percent is not None and percent not in FRIEND_PERCENTS:
+        raise ValidationError({"percent": _("Оберіть знижку: 10, 12 або 15 %")})
+    items = list(order.items.select_related("variant"))
+    for item in items:
+        if percent is None:
+            if item.regular_price is not None:
+                item.unit_price, item.regular_price = item.regular_price, None
+            continue
+        price, _known = _friend_unit_price(item, percent)
+        if item.regular_price is None:
+            item.regular_price = item.unit_price
+        item.unit_price = price
+    OrderItem.objects.bulk_update(items, ["unit_price", "regular_price"])
+    order.total_price = sum((i.line_total for i in items), Decimal("0"))
+    order.save(update_fields=["total_price"])
+    return order
 
 
 POS_DISCOUNTS = (0, 1, 2, 3, 4, 5)

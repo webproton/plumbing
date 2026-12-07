@@ -20,6 +20,7 @@ from django.db.models import Prefetch
 from django.utils import timezone
 
 from app.apps.products.models import Product, ProductPhoto, ProductVariant
+from app.apps.storefronts.scope import scope_products
 from app.apps.warehouse.labels import is_ean13
 
 G = "http://base.google.com/ns/1.0"
@@ -62,7 +63,11 @@ def plain(text: str | None, limit: int = 5000) -> str:
 
 def offers() -> list[Offer]:
     variants = (
-        ProductVariant.objects.filter(available=True, price__isnull=False, product__name__isnull=False)
+        ProductVariant.objects.filter(
+            available=True,
+            price__isnull=False,
+            product__in=scope_products(Product.objects.filter(name__isnull=False), None),
+        )
         .select_related("product__category", "brand")
         .prefetch_related(Prefetch("product__photos", queryset=ProductPhoto.objects.order_by("id")))
         .order_by("product_id", "id")
@@ -81,7 +86,7 @@ def offers() -> list[Offer]:
         pictures = [_absolute(v.photo.url) if v.photo else None, _absolute(p.photo.url) if p.photo else None]
         pictures += [_absolute(ph.photo.url) for ph in p.photos.all() if ph.photo]
         pictures = list(dict.fromkeys(x for x in pictures if x))[:10]
-        stock = max(v.stock - v.reserved, Decimal(0))
+        stock = max(v.stock - v.reserved, v.supplier_qty or Decimal(0), Decimal(0))
         result.append(
             Offer(
                 id=v.pk,
@@ -90,6 +95,7 @@ def offers() -> list[Offer]:
                 url=f"{_base()}/product/{p.slug}" + (f"?v={v.pk}" if several else ""),
                 price=v.price.quantize(Decimal("0.01")),
                 old_price=v.original_price.quantize(Decimal("0.01")) if v.discount and v.original_price else None,
+                # как на странице товара: есть у поставщика — тоже «в наличии» (Google сверяет фид со страницей)
                 in_stock=stock > 0,
                 quantity=int(stock),
                 pictures=pictures,

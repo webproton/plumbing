@@ -24,7 +24,7 @@ from app.core.pagination import StandardPagination
 from . import customer_notifications
 from .invoice import generate_invoice
 from .models import CustomerNotification, Order, OrderItem
-from .services import change_status, create_pos_sale
+from .services import change_status, create_pos_sale, friend_price_info, set_friend_price
 from .stats import PERIODS, sales_stats
 
 S = Order.STATUS
@@ -71,7 +71,7 @@ class ItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = OrderItem
-        fields = ["id", "name", "sku", "quantity", "unit_price", "line_total", "variant", "product", "photo", "available_stock", "on_order", "supplier_name"]  # fmt: skip
+        fields = ["id", "name", "sku", "quantity", "unit_price", "line_total", "variant", "product", "photo", "available_stock", "on_order", "supplier_name", "regular_price"]  # fmt: skip
 
     def get_photo(self, item):
         v = item.variant
@@ -113,6 +113,7 @@ class OrderDetailSerializer(OrderRowSerializer):
     customer_email = serializers.CharField(source="customer.email", read_only=True, default=None)
     notifications = NotificationSerializer(many=True, read_only=True)
     notify_customers = serializers.SerializerMethodField()
+    friend_price = serializers.SerializerMethodField()
 
     class Meta(OrderRowSerializer.Meta):
         fields = [
@@ -120,6 +121,7 @@ class OrderDetailSerializer(OrderRowSerializer):
             "city", "department_number", "comment", "telegram", "whatsapp", "manager_note", "customer_email",
             "items", "next_statuses", "can_manage", "np_city_ref", "np_warehouse_ref", "ttn", "ttn_status",
             "ttn_status_code", "ttn_updated_at", "delivery_tools", "notifications", "notify_customers", "language",
+            "friend_price",
         ]  # fmt: skip
 
     def get_next_statuses(self, order):
@@ -127,6 +129,10 @@ class OrderDetailSerializer(OrderRowSerializer):
 
     def get_can_manage(self, order):
         return can_manage(self.context["request"].user, order)
+
+    def get_friend_price(self, order):
+        """Закупка — только тому, кто ведёт заказ: в смешанном заказе есть чужие товары."""
+        return friend_price_info(order) if self.get_can_manage(order) else None
 
     def get_notify_customers(self, order):
         return SiteSettings.current().notify_customers
@@ -250,6 +256,16 @@ class ManageOrderViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
         note = str(request.data.get("manager_note") or "")[:2000]
         Order.objects.filter(pk=order.pk).update(manager_note=note)
         return self._respond(order)
+
+    @action(detail=True, methods=["post"], url_path="friend-price")
+    def friend_price(self, request, pk=None):
+        """«Цена для своих»: {"percent": 10|12|15} — по закупке, где её нет — минус процент; {"percent": null} — вернуть."""
+        order, percent = self._managed(), request.data.get("percent")
+        try:
+            percent = None if percent in (None, "") else int(percent)
+        except (TypeError, ValueError):
+            percent = -1
+        return self._respond(set_friend_price(order, percent))
 
     @action(detail=True, methods=["post"])
     def assign(self, request, pk=None):

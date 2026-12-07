@@ -41,14 +41,12 @@ const NIGHT = "#262c3f";
 const LAMP = "#fff1b8";
 
 /**
- * Станции и ИБП из каталога: раздел «Електрика і резервне живлення» (товары Vitals и др.),
- * а для товаров без этого раздела — поиск по названию. Появятся в продаже — покажутся под расчётом сами.
+ * Станции и ИБП — только из своих категорий: поиск по названию находил сантехнику («дивертор», «картридж»).
+ * Появятся в продаже — покажутся под расчётом сами, до того блока нет.
  */
 const PRODUCT_QUERIES: Record<string, string>[] = [
   { category: "zariadni-stantsii" },
   { category: "invertory-dbzh" },
-  { search: "зарядна станція" },
-  { search: "інвертор" },
 ];
 
 export async function loader({ context }: Route.LoaderArgs) {
@@ -63,7 +61,7 @@ export async function loader({ context }: Route.LoaderArgs) {
   const seen = new Set<number>();
   const products = pages
     .flatMap((p) => p?.results ?? [])
-    .filter((p) => !/гідро|гидро|генератор/i.test(p.name) && !seen.has(p.id) && seen.add(p.id))
+    .filter((p) => !seen.has(p.id) && seen.add(p.id))
     .slice(0, 4);
   return { products };
 }

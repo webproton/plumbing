@@ -112,3 +112,38 @@ def test_status_labels_follow_language():
     assert uk["next_statuses"][0]["label"] == "Доставляється"
     ru = c.get(url, HTTP_ACCEPT_LANGUAGE="ru").json()
     assert ru["status_display"] == "В обработке"
+
+
+def test_friend_price_uses_cost_then_percent_and_can_be_returned():
+    admin = UserFactory(is_superuser=True)
+    known, unknown, dear = _variant(price="100.00"), _variant(price="200.00"), _variant(price="50.00")
+    ProductVariant.objects.filter(pk=known.pk).update(cost_price=Decimal("66.6612"))
+    ProductVariant.objects.filter(pk=dear.pk).update(cost_price=Decimal("70"))  # закупка выше цены — цену не поднимаем
+    for v in (known, dear):
+        v.refresh_from_db()
+    order = _order((known, 2), (unknown, 1), (dear, 1))
+    c = _client(admin)
+
+    info = c.get(reverse("orders:manage-order-detail", args=[order.pk])).json()["friend_price"]
+    assert (info["applied"], info["allowed"], info["with_cost"], info["without_cost"]) == (False, True, 2, 1)
+    assert info["options"][0] == {"percent": 10, "total": "363.34"}  # 66.67×2 + 180 + 50
+
+    card = act(c, order, "friend-price", percent=10).json()
+    assert card["total_price"] == "363.34" and card["friend_price"]["applied"] is True
+    assert card["friend_price"]["regular_total"] == "450.00"
+    assert act(c, order, "friend-price", percent=15).json()["total_price"] == "353.34"  # от обычной цены, не от скидки
+    assert act(c, order, "friend-price", percent=50).status_code == 400
+
+    card = act(c, order, "friend-price", percent=None).json()
+    assert card["total_price"] == "450.00" and card["friend_price"]["applied"] is False
+
+    act(c, order, "payment", payment_status="paid_for")
+    assert act(c, order, "friend-price", percent=10).status_code == 400  # оплачен — сумму не меняем
+
+
+def test_friend_price_hidden_and_forbidden_in_mixed_order():
+    seller = SellerFactory()
+    mixed = _order((_variant(seller), 1), (_variant(SellerFactory()), 1))
+    c = _client(seller.user)
+    assert c.get(reverse("orders:manage-order-detail", args=[mixed.pk])).json()["friend_price"] is None
+    assert act(c, mixed, "friend-price", percent=10).status_code == 403

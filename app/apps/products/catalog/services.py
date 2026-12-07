@@ -6,6 +6,9 @@ from ..models import Category
 from .attributes import extract
 from .taxonomy import VERTICALS, Vertical, classify
 
+# служебные поля выгрузки (атрибуты XML, ссылки на фото, курс оптовой цены) — покупателю их не показываем
+TECH_PARAM = re.compile(r"@|^(media|properties)\.|^(measure-unit|article|comment)$", re.I)
+PARAM_NAMES = {"package-contents": "Комплект поставки"}
 # упаковка оптовика («Од. в упак.», «Вага ящ.», «Об'єм ящ.») — покупателю не нужна
 PACKAGING_PARAM = re.compile(r"упак|ящ\.|ящик", re.IGNORECASE)
 
@@ -30,6 +33,15 @@ def ensure_taxonomy(vertical: Vertical) -> dict[str, Category]:
             leaves[leaf.slug] = upsert(leaf.slug, leaf.name, section_category)
     leaves[vertical.other_slug] = upsert(vertical.other_slug, f"{vertical.name}: інше", root)
     return leaves
+
+
+def clean_params(params: dict | None) -> dict:
+    """Параметры поставщика, которые можно показать покупателю."""
+    return {
+        PARAM_NAMES.get(k, k): v
+        for k, v in (params or {}).items()
+        if not PACKAGING_PARAM.search(k) and not TECH_PARAM.search(k)
+    }
 
 
 class CategoryResolver:
@@ -60,5 +72,4 @@ class CategoryResolver:
     def attributes(self, name: str, description: str = "", params: dict | None = None) -> dict:
         """Параметры поставщика + извлечённое из названия (різьба, DN, потужність…); данные поставщика важнее."""
         found = extract(f"{name} {description[:300]}", self.vertical.key) if self.vertical else {}
-        own = {k: v for k, v in (params or {}).items() if not PACKAGING_PARAM.search(k)}
-        return {**found, **own}
+        return {**found, **clean_params(params)}

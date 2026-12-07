@@ -157,6 +157,8 @@ class Category(TimeStampedModel):
                                related_name="children", verbose_name="Батьківська категорія")
     vertical = models.CharField(max_length=20, choices=VERTICALS, default="furniture", db_index=True,
                                 verbose_name="Напрям")
+    hidden = models.BooleanField("Вимкнена на сайті", default=False,
+                                 help_text="Разом із підкатегоріями й товарами; на вітринах клієнтів не діє")
 
     def save(self, *args, **kwargs):
         if not self.slug and self.name:

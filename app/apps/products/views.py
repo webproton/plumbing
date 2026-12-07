@@ -9,9 +9,10 @@ from rest_framework.response import Response
 from app.apps.storefronts.resolve import current
 from app.apps.storefronts.scope import scope_categories, scope_products, with_products
 
+from .catalog.facets import category_facets
 from .filters import ProductFilters
-from .search import cached_vocab, with_suggestion
 from .models import Category, Product, ProductVariant, Wishlist
+from .search import cached_vocab, with_suggestion
 from .serializers import (
     CategorySerializer,
     ProductDetailSerializer,
@@ -91,6 +92,11 @@ class CategoryList(viewsets.GenericViewSet, mixins.ListModelMixin, mixins.Retrie
         if self.request.query_params.get("nonempty") == "1":
             queryset = with_products(queryset, storefront)
         return queryset
+
+    @action(detail=True, methods=["get"])
+    def facets(self, request, slug=None):
+        """Карточки подкатегорий / видов товара и фильтры категории; ?kind= — фильтры внутри вида."""
+        return Response(category_facets(self.get_object(), current(request), request.query_params.get("kind", "")))
 
 
 class ProductListView(viewsets.GenericViewSet, mixins.ListModelMixin, mixins.RetrieveModelMixin):

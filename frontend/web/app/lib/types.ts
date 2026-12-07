@@ -24,6 +24,22 @@ export interface Category {
   depth?: number;
 }
 
+/** Карточка над товарами: подкатегория или вид товара внутри категории */
+export interface CategoryTile {
+  type: "category" | "kind";
+  slug: string;
+  name: string;
+  count: number;
+  photo: string | null;
+}
+
+/** /api/category/<slug>/facets/ */
+export interface CategoryFacets {
+  tiles: CategoryTile[];
+  brands: { name: string; count: number }[];
+  attributes: { name: string; values: { value: string; count: number }[] }[];
+}
+
 /** Витрина клиента (/api/storefronts/current/): свои направления, название, цвет, контакты */
 export interface Storefront {
   slug: string;
@@ -203,6 +219,8 @@ export interface SiteSettings {
   email: string | null;
   telegram: string | null;
   whatsapp: string | null;
+  viber?: string;
+  support_bot?: string;
   ga4_id?: string;
   gtm_id?: string;
   meta_pixel_id?: string;
@@ -639,6 +657,7 @@ export interface SupplierCategory {
 export interface ProductFacets {
   categories: { id: number; name: string; count: number; depth: number }[];
   brands: { name: string; count: number }[];
+  no_photo?: number;
 }
 
 export interface ManageProductRow {
@@ -746,7 +765,18 @@ export interface ManageOrder extends ManageOrderRow {
     /** Продано з залишку постачальника: замовити, оприходувати, потім відвантажити */
     on_order?: boolean;
     supplier_name?: string | null;
+    /** Звичайна ціна, поки діє «ціна для своїх» */
+    regular_price?: Money | null;
   }[];
+  /** «Ціна для своїх»; null — замовлення веде не цей продавець */
+  friend_price?: {
+    applied: boolean;
+    allowed: boolean;
+    with_cost: number;
+    without_cost: number;
+    regular_total: Money;
+    options: { percent: number; total: Money }[];
+  } | null;
   next_statuses: { value: OrderStatus; label: string }[];
   can_manage: boolean;
   np_city_ref: string;

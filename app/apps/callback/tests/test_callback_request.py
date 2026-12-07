@@ -32,3 +32,19 @@ def test_without_comment_as_before(sent):
 def test_comment_length_limited(sent):
     response = APIClient().post("/api/callback/request/", {"phone": "0501234567", "comment": "x" * 1001}, format="json")
     assert response.status_code == 400 and not sent
+
+
+def test_contacts_accept_plain_telegram_names_and_viber_number(django_user_model):
+    api = APIClient()
+    api.force_authenticate(django_user_model.objects.create_superuser("adm@example.com", "x"))
+    body = {"phone": "0501112233", "telegram": "@my_shop", "viber": "050 111 22 33", "support_bot": "t.me/shop_bot?start=site"}
+    assert api.patch("/api/callback/shop-settings/", body, format="json").status_code == 200
+    public = APIClient().get("/api/callback/site-settings/").json()
+    assert public["telegram"] == "https://t.me/my_shop"
+    assert public["viber"] == "+380501112233"
+    assert public["support_bot"] == "https://t.me/shop_bot?start=site"
+    assert api.patch("/api/callback/shop-settings/", {"telegram": "0501112233"}, format="json").json()["telegram"] == (
+        "https://t.me/+380501112233"
+    )
+    assert api.patch("/api/callback/shop-settings/", {"telegram": "javascript:alert(1)"}, format="json").status_code == 400
+    assert api.patch("/api/callback/shop-settings/", {"telegram": None, "viber": "", "support_bot": ""}, format="json").status_code == 200

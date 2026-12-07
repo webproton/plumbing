@@ -10,6 +10,7 @@ link_items / publish_items / ignore_items — ручные действия пр
 """
 
 import logging
+import re
 from dataclasses import asdict
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -53,6 +54,14 @@ ITEM_FIELDS = [
     "photos",
     "params",
 ]
+
+
+_BOX_CODE = re.compile(r"\s*\{[\d\s/.,*xх-]+\}")
+
+
+def shop_name(name: str) -> str:
+    """Название для витрины: без кода фасовки оптовика — «Муфта 75 {32/8}» → «Муфта 75»."""
+    return (_BOX_CODE.sub("", name).strip() or name)[:255]
 
 
 # у модели размеры по умолчанию 10 (наследие мебели) — у товаров поставщика их нет, не показываем выдуманные
@@ -174,13 +183,18 @@ def upsert_items(source: ImportSource, items: list[SourceItem], now) -> dict:
     }
 
 
-def _variant_index(seller):
-    variants = editable_variants(seller)
+def _variant_index(source):
+    """Наши варианты по штрихкоду и артикулу. Артикул из одних цифр у каждого поставщика свой (Vitals 119305 ≠
+    sanwell 119305): с товаром другого поставщика по нему не связываем — иначе чужая цена попадёт на товар."""
+    variants = editable_variants(source.seller)
+    foreign = set(
+        SupplierItem.objects.filter(variant__isnull=False).exclude(source=source).values_list("variant_id", flat=True)
+    )
     by_barcode, by_sku = {}, {}
     for vid, code, barcode in variants.values_list("id", "code", "barcode"):
         if barcode:
             by_barcode[barcode.strip().lower()] = vid
-        if code:
+        if code and not (code.strip().isdigit() and vid in foreign):
             by_sku[code.strip().lower()] = vid
     for vid, code in ProductBarcode.objects.filter(variant__in=variants).values_list("variant_id", "code"):
         by_barcode.setdefault(code.strip().lower(), vid)
@@ -189,7 +203,7 @@ def _variant_index(seller):
 
 def auto_link(source: ImportSource) -> int:
     """Связывает новые позиции с нашими вариантами по штрихкоду, затем по артикулу (точное совпадение)."""
-    by_barcode, by_sku = _variant_index(source.seller)
+    by_barcode, by_sku = _variant_index(source)
     taken = set(source.items.filter(variant__isnull=False).values_list("variant_id", flat=True))
     linked = []
     for item in source.items.filter(status=SupplierItem.NEW, variant__isnull=True).only("id", "barcode", "sku"):
@@ -505,7 +519,7 @@ def publish_items(source: ImportSource, item_ids, *, category: Category | None =
     visible = source.publish_new if visible is None else visible
     # корень/раздел направления → товары раскладываются по подкатегориям (products/catalog/taxonomy.py)
     categories = CategoryResolver(category or source.category)
-    by_barcode, by_sku = _variant_index(source.seller)
+    by_barcode, by_sku = _variant_index(source)
     taken = set(source.items.filter(variant__isnull=False).values_list("variant_id", flat=True))
     brands: dict = {}
     result = {"created": [], "linked": 0, "skipped": 0, "no_rate": {}}
@@ -529,7 +543,7 @@ def publish_items(source: ImportSource, item_ids, *, category: Category | None =
             continue
         with transaction.atomic():
             product = Product.objects.create(
-                name=item.name[:255],
+                name=shop_name(item.name),
                 seller=source.seller,
                 category=categories.category_for(item.name, item.category_name or item.brand, item.params),
                 description=item.description or None,
@@ -540,7 +554,7 @@ def publish_items(source: ImportSource, item_ids, *, category: Category | None =
             barcode_free = item.barcode and not ProductVariant.objects.filter(barcode=item.barcode).exists()
             variant = ProductVariant(
                 product=product,
-                variant_name=item.name[:255],
+                variant_name=shop_name(item.name),
                 code=item.sku if code_free else None,
                 barcode=item.barcode if barcode_free else None,
                 cost_price=pricing.cost(item),

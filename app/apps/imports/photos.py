@@ -60,6 +60,16 @@ def disk_full() -> bool:
         return False
 
 
+def _fetch_photo(url: str):
+    """В прайсах бывают старые ссылки http://, а сайт поставщика отдаёт фото только по https — пробуем и его."""
+    for link in dict.fromkeys([url, url.replace("http://", "https://", 1)]):
+        try:
+            return fetch(link, max_bytes=MAX_PHOTO_BYTES)
+        except FetchError as exc:
+            logger.info("Фото %s не загружено: %s", link, exc)
+    return None
+
+
 def download_product_photos(variant_id: int, urls: list[str]) -> int:
     """Скачивает фото, только если у товара ещё нет ни одного (не дублируем при повторных импортах)."""
     variant = ProductVariant.objects.select_related("product").filter(pk=variant_id).first()
@@ -74,10 +84,8 @@ def download_product_photos(variant_id: int, urls: list[str]) -> int:
         return 0
     saved = 0
     for url in urls[:MAX_PHOTOS]:
-        try:
-            result = fetch(url, max_bytes=MAX_PHOTO_BYTES)
-        except FetchError as exc:
-            logger.info("Фото %s не загружено: %s", url, exc)
+        result = _fetch_photo(url)
+        if result is None:
             continue
         if _image(result.content) is None or (small := shrink(result.content)) is None:
             logger.info("По ссылке %s не изображение", url)

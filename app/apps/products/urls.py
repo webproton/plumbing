@@ -1,7 +1,12 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from app.apps.products.manage import ManageBrandsView, ManageProductViewSet, ManageVariantViewSet
+from app.apps.products.manage import (
+    ManageBrandsView,
+    ManageCategoryViewSet,
+    ManageProductViewSet,
+    ManageVariantViewSet,
+)
 from app.apps.products.views import CategoryList, NewProducts, ProductListView, WishlistViewSet
 
 app_name = "products"
@@ -19,6 +24,7 @@ router.register(r"wishlist", WishlistViewSet, basename="wishlist")
 # редактор товаров кабинета продавца
 router.register(r"manage/products", ManageProductViewSet, basename="manage-product")
 router.register(r"manage/variants", ManageVariantViewSet, basename="manage-variant")
+router.register(r"manage/categories", ManageCategoryViewSet, basename="manage-category")
 router.register(r"manage/brands", ManageBrandsView, basename="manage-brand")
 
 

@@ -5,9 +5,21 @@ from django.db.models import Exists, OuterRef, Q, QuerySet
 from app.apps.products.models import Category, Product
 
 
+def hidden_category_ids() -> set[int]:
+    """Выключенные в кабинете категории вместе со всеми подкатегориями."""
+    hidden = set(Category.objects.filter(hidden=True).values_list("pk", flat=True))
+    level = hidden
+    while level:
+        level = set(Category.objects.filter(parent__in=level).values_list("pk", flat=True)) - hidden
+        hidden |= level
+    return hidden
+
+
 def scope_products(queryset: QuerySet, storefront) -> QuerySet:
     if not storefront:
-        return queryset
+        # выключатель категорий — только для общего магазина: витрина клиента сама выбирает направления
+        hidden = hidden_category_ids()
+        return queryset.exclude(category_id__in=hidden) if hidden else queryset
     if storefront.verticals:
         queryset = queryset.filter(category__vertical__in=storefront.verticals)
     seller_ids = [seller.pk for seller in storefront.sellers.all()]
@@ -17,7 +29,9 @@ def scope_products(queryset: QuerySet, storefront) -> QuerySet:
 
 
 def scope_categories(queryset: QuerySet, storefront) -> QuerySet:
-    if storefront and storefront.verticals:
+    if not storefront:
+        return queryset.exclude(pk__in=hidden_category_ids())
+    if storefront.verticals:
         queryset = queryset.filter(vertical__in=storefront.verticals)
     return queryset
 

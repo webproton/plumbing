@@ -1,7 +1,7 @@
 import { ImageOff } from "lucide-react";
 import { Link, useT } from "~/i18n/react";
 
-import { availabilityOf, onOrderLabel } from "~/lib/availability";
+import { availabilityOf } from "~/lib/availability";
 import type { ProductListItem } from "~/lib/types";
 import { thumb } from "~/lib/thumb";
 
@@ -38,14 +38,10 @@ export function ProductCard({ product }: { product: ProductListItem }) {
         <Link to={`/product/${product.slug}`} prefetch="intent" className="line-clamp-2 font-medium hover:text-brand-600">
           {product.name}
         </Link>
-        <div className="mt-auto flex items-end justify-between gap-2">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
           <Price value={product.price} original={variant?.original_price} from />
-          <Badge tone={availability === "in_stock" ? "success" : availability === "on_order" ? "info" : "muted"}>
-            {availability === "in_stock"
-              ? t("product.inStock")
-              : availability === "on_order"
-                ? onOrderLabel(t, variant?.on_order_days)
-                : t("product.outOfStock")}
+          <Badge tone={availability === "out" ? "muted" : "success"}>
+            {availability === "out" ? t("product.outOfStock") : t("product.inStock")}
           </Badge>
         </div>
         {variant && (

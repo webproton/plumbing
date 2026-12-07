@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.apps.imports import services
 from app.apps.imports.connectors import get_connector
 from app.apps.imports.connectors.opencart import parse_product
 from app.apps.imports.models import ImportSource
@@ -110,3 +111,40 @@ def test_vitals_markup_section_is_not_product_and_props_are_params():
                          f"{ROOT}ig-35b")
     assert data["values"]["price"] == "28590" and data["values"]["available"] is False
     assert data["params"] == {"Напруга, В": "230", "Номінальна потужність, кВт": "3,5"}
+
+
+def test_sitemap_gives_products_without_archive(monkeypatch, seller):
+    """vitals.ua: товары из sitemap.xml, снятые с продажи (/archiv/) и разделы не открываем."""
+    sitemap = "".join(
+        f"<url><loc>{ROOT}{path}</loc><priority>{priority}</priority></url>"
+        for path, priority in [("", "1.0"), ("heneratory/", "0.7"), ("heneratory/ig-35", "1.0"), ("archiv/old", "1.0")]
+    )
+    pages = {
+        f"{ROOT}sitemap.xml": sitemap,
+        f"{ROOT}heneratory/ig-35": _product_page("Генератор IG 3.5b", "119305", "21990", []),
+    }
+    source = ImportSource.objects.create(
+        seller=seller, name="Vitals", kind="web", adapter="opencart_site", url=ROOT,
+        options={"delay_seconds": 0, "sitemap_url": f"{ROOT}sitemap.xml", "skip_sections": "/archiv/"},
+    )
+    opened = []
+
+    def fake_get(self, url, **kw):
+        opened.append(url)
+        return SimpleNamespace(content=pages[url].encode())
+
+    monkeypatch.setattr("app.apps.imports.connectors.web.SiteAdapter.get", fake_get)
+    assert [i.name for i in get_connector(source).fetch().items] == ["Генератор IG 3.5b"]
+    assert opened == list(pages)
+
+
+def test_numeric_code_of_other_supplier_is_not_same_product(seller):
+    """Одинаковый цифровой код у двух поставщиков — разные товары; буквенный артикул производителя — один товар."""
+    first, second = (ImportSource.objects.create(seller=seller, name=name, currency="UAH") for name in ("sanwell", "Vitals"))
+    for sku in ("119305", "KP2787"):
+        item = first.items.create(external_id=sku, sku=sku, name=f"Товар {sku}", price=100, currency="UAH", available=True)
+        services.publish_items(first, [item.pk])
+        second.items.create(external_id=sku, sku=sku, name=f"Інший {sku}", price=900, currency="UAH", available=True)
+    assert services.auto_link(second) == 1
+    assert second.items.get(sku="KP2787").variant_id == first.items.get(sku="KP2787").variant_id
+    assert second.items.get(sku="119305").variant_id is None

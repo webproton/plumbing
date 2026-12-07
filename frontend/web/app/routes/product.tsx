@@ -1,15 +1,15 @@
-import { Clock, Heart, ImageOff, PackageCheck, PackageX, Truck } from "lucide-react";
+import { Heart, ImageOff, LayoutGrid, PackageCheck, PackageX, Truck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { data, useFetcher, useSearchParams } from "react-router";
 
 import { AddToCartButton } from "~/components/AddToCartButton";
 import { Price } from "~/components/Price";
 import { QuantityStepper } from "~/components/QuantityStepper";
-import { Badge, Button } from "~/components/ui";
+import { Badge, Button, ButtonLink } from "~/components/ui";
 import { langFromRequest, localizePath, makeT, type TFunction } from "~/i18n";
 import { Link, useLocalPath, useT } from "~/i18n/react";
 import { trackEvent } from "~/lib/analytics";
-import { availabilityOf, onOrderLabel, orderableQty } from "~/lib/availability";
+import { availabilityOf, orderableQty } from "~/lib/availability";
 import { ApiError } from "~/lib/api.server";
 import { apiContext } from "~/lib/context.server";
 import { formatQty } from "~/lib/format";
@@ -80,11 +80,7 @@ export function meta({ loaderData, matches }: Route.MetaArgs) {
               price: v.price,
               priceCurrency: "UAH",
               itemCondition: "https://schema.org/NewCondition",
-              availability: v.in_stock
-                ? "https://schema.org/InStock"
-                : v.on_order
-                  ? "https://schema.org/BackOrder"
-                  : "https://schema.org/OutOfStock",
+              availability: availabilityOf(v) === "out" ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
             }
           : undefined,
       },
@@ -171,8 +167,8 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                     <PackageCheck className="mr-1 size-3.5" aria-hidden /> {t("product.inStockQty", { qty: formatQty(available) })}
                   </Badge>
                 ) : availability === "on_order" ? (
-                  <Badge tone="info">
-                    <Clock className="mr-1 size-3.5" aria-hidden /> {onOrderLabel(t, variant.on_order_days)}
+                  <Badge tone="success">
+                    <PackageCheck className="mr-1 size-3.5" aria-hidden /> {t("product.inStock")}
                   </Badge>
                 ) : (
                   <Badge tone="muted">
@@ -181,7 +177,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                 )}
               </div>
               {availability === "on_order" && variant.on_order_days ? (
-                <p className="text-sm text-muted">{t("product.onOrderNote", { days: variant.on_order_days })}</p>
+                <p className="text-sm text-muted">{t("product.shipsIn", { days: variant.on_order_days })}</p>
               ) : null}
 
               {product.variants.length > 1 && (
@@ -224,6 +220,12 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                 />
                 {user && <WishlistButton variantId={variant.id} />}
               </div>
+
+              {product.category && (
+                <ButtonLink to={`/catalog?category=${product.category.slug}`} variant="secondary">
+                  <LayoutGrid className="size-4" aria-hidden /> {t("product.sameCategory")}
+                </ButtonLink>
+              )}
 
               <p className="flex items-center gap-2 text-sm text-muted">
                 <Truck className="size-4" aria-hidden /> {t("product.deliveryNote")}

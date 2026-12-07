@@ -62,3 +62,8 @@ export function paymentTone(status: string): "success" | "info" | "muted" {
   if (status === "waiting_for_payment") return "info";
   return "muted";
 }
+
+/** Номер +380… → открыть чат в Viber */
+export function viberLink(phone: string): string {
+  return `viber://chat?number=${encodeURIComponent(phone)}`;
+}

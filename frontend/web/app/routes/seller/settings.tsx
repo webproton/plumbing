@@ -17,6 +17,8 @@ interface ShopSettings {
   email: string | null;
   telegram: string | null;
   whatsapp: string | null;
+  viber: string;
+  support_bot: string;
   legal_name: string;
   tax_id: string;
   iban: string;
@@ -57,7 +59,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 }
 
 const TEXT_FIELDS = [
-  "phone", "email", "telegram", "whatsapp", "legal_name", "tax_id", "iban", "bank_name", "legal_address",
+  "phone", "email", "telegram", "whatsapp", "viber", "support_bot", "legal_name", "tax_id", "iban", "bank_name", "legal_address",
   "invoice_note", "np_sender_city_ref", "np_sender_city_name", "np_sender_warehouse_ref", "np_sender_warehouse_name",
   "np_sender_phone", "ga4_id", "gtm_id", "meta_pixel_id", "tiktok_pixel_id", "telegram_channel",
   "google_site_verification", "pickup_address", "opening_hours", "google_business_url",
@@ -115,7 +117,9 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
           <div className="grid gap-4 sm:grid-cols-2">
             {text("phone", t("checkout.phone"))}
             {text("email", "Email")}
-            {text("telegram", "Telegram", "https://t.me/…")}
+            {text("telegram", "Telegram", t("set.telegramHint"))}
+            {text("viber", "Viber", t("set.viberHint"))}
+            {text("support_bot", t("set.supportBot"), t("set.supportBotHint"))}
             {text("whatsapp", "WhatsApp", "https://wa.me/380…")}
           </div>
         </Card>

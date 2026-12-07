@@ -160,7 +160,7 @@ export const importRu: ImportDict = {
   "src.form.hide": "Скрывать товар, если у поставщика его нет, а на нашем складе пусто",
   "src.form.sellOnOrder": "Продавать под заказ, когда на нашем складе нет, а у поставщика есть",
   "src.form.orderDays": "Срок поставки под заказ, дней",
-  "src.form.orderDaysHint": "Покупатель увидит «Под заказ · 3 дн.»",
+  "src.form.orderDaysHint": "Покупатель увидит «В наличии» и «отправим за 3 дн.»",
   "src.form.interval": "Автосинхронизация",
   "src.interval.0": "Только вручную",
   "src.interval.60": "Каждый час",
