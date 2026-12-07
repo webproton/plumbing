@@ -38,6 +38,10 @@ describe("checkoutSchema", () => {
     expect(np.success).toBe(false);
     if (!np.success) expect(Object.keys(zodErrors(np.error))).toEqual(["city", "department_number"]);
     expect(checkoutSchema.safeParse({ ...base, delivery: "pickup", city: "", department_number: "" }).success).toBe(true);
+    // так приходить справжня форма: поля міста й відділення при самовивозі не показані
+    const { city: _city, department_number: _department, ...form } = base;
+    expect(checkoutSchema.safeParse({ ...form, delivery: "pickup" }).success).toBe(true);
+    expect(checkoutSchema.safeParse(form).success).toBe(false);
   });
 
   it("rejects links in comment and digits in name", () => {

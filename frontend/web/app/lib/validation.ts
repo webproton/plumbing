@@ -25,21 +25,24 @@ export function schemas(t: TFunction) {
       return normalized;
     });
 
-  const personName = z
-    .string()
-    .trim()
-    .min(2, t("v.name"))
-    .regex(/^[\p{L}]+(?:[ '’-][\p{L}]+)*$/u, t("v.nameChars"));
+  const person = (required: string) =>
+    z
+      .string()
+      .trim()
+      .min(2, required)
+      .regex(/^[\p{L}]+(?:[ '’-][\p{L}]+)*$/u, t("v.nameChars"));
+  const personName = person(t("v.name"));
 
   const checkout = z
     .object({
       first_name: personName,
-      last_name: personName,
+      last_name: person(t("v.surname")),
       phone_number: phone,
       email: z.union([z.literal(""), z.email(t("v.email"))]),
       delivery: z.enum(["nova_poshta", "pickup"]),
-      city: z.string().trim(),
-      department_number: z.string().trim(),
+      // при самовивозі цих полів у формі немає — FormData їх не передає
+      city: z.string().trim().default(""),
+      department_number: z.string().trim().default(""),
       comment: z
         .string()
         .trim()

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { data, Form, useFetcher, useNavigation } from "react-router";
 
 import { NpPicker } from "~/components/NpPicker";
@@ -108,15 +108,19 @@ export default function Checkout({ loaderData, actionData }: Route.ComponentProp
       items: items.map((i) => ({ id: i.variant ?? i.product, name: i.product_name ?? "", price: Number(i.price ?? 0), quantity: i.quantity })),
     });
   }, [items, total]);
+  // кнопка внизу, а поле з помилкою може бути вище екрана: ведемо до першого такого поля
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (actionData?.errors) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [actionData]);
+  const messages = [...new Set(Object.values(errors))];
   const v = (name: string, fallback = "") => values[name] ?? fallback;
 
   return (
     <div>
       <PageTitle>{t("checkout.title")}</PageTitle>
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
-        <Form method="post" className="space-y-6" noValidate>
-          {errors.form && <Alert tone="danger">{errors.form}</Alert>}
-
+        <Form ref={form} method="post" className="space-y-6" noValidate>
           <Card className="space-y-4 p-5">
             <h2 className="text-lg font-semibold">{t("checkout.recipient")}</h2>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -195,6 +199,16 @@ export default function Checkout({ loaderData, actionData }: Route.ComponentProp
             </Field>
           </Card>
 
+          {messages.length > 0 && !submitting && (
+            <Alert tone="danger">
+              <p className="font-semibold">{t("checkout.notSent")}</p>
+              <ul className="list-disc pl-5">
+                {messages.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            </Alert>
+          )}
           <Button type="submit" size="lg" loading={submitting} className="w-full sm:w-auto">
             {t("checkout.submit", { total: formatPrice(total) })}
           </Button>
