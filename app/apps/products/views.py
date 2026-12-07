@@ -14,7 +14,7 @@ from app.apps.storefronts.scope import scope_categories, scope_products, with_pr
 from .catalog.facets import category_facets
 from .catalog.popular import KEY as POPULAR_KEY
 from .catalog.popular import TTL as POPULAR_TTL
-from .catalog.popular import popular
+from .catalog.popular import fresh, popular
 from .filters import ProductFilters
 from .models import Category, Product, ProductVariant, Wishlist
 from .search import cached_vocab, with_suggestion
@@ -81,7 +81,9 @@ class NewProducts(viewsets.GenericViewSet, mixins.ListModelMixin):
     permission_classes = [permissions.AllowAny]
 
     def get_queryset(self):
-        return scope_products(catalog_queryset(), current(self.request)).order_by("-id")[:6]
+        store = current(self.request)
+        products = scope_products(catalog_queryset(), store)
+        return products.order_by("-id")[:6] if store else fresh(products)
 
 
 class PopularView(APIView):

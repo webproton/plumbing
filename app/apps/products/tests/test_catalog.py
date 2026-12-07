@@ -171,7 +171,7 @@ def test_search_like_people_type(client):
 
 
 def test_popular_order_and_only_buyable(client):
-    """Главная: сначала аккумуляторы и генераторы, потом котлы; без фото, без остатка и кронштейны не берём."""
+    """Главная: ряд начинается с котла, потом генератор и аккумулятор; без фото, без остатка и кронштейны не берём."""
     from django.core.cache import cache
 
     from app.apps.products.catalog.services import ensure_taxonomy
@@ -193,5 +193,14 @@ def test_popular_order_and_only_buyable(client):
     data = client.get("/api/popular/").json()
     assert [tile["key"] for tile in data["tiles"]] == ["batteries", "generators", "boilers"]
     assert [p["name"] for p in data["products"]] == [
-        "Батарея акумуляторна 100 А·год", "Генератор бензиновий 3 кВт", "Електричний котел 9 кВт",
+        "Електричний котел 9 кВт", "Генератор бензиновий 3 кВт", "Батарея акумуляторна 100 А·год",
     ]
+    for n in range(8):
+        add(f"Змішувач {n}", "zmishuvachi-kukhnia", 1000 + n)
+    cache.clear()
+    names = [p["name"] for p in client.get("/api/popular/").json()["products"]]
+    assert len(names) == 5 and [n.split()[0] for n in names] == ["Електричний", "Змішувач", "Генератор", "Батарея", "Змішувач"]
+    # новинки: только с фото и по одной из категории
+    new = client.get("/api/new_products/").json()
+    new = [p["name"] for p in (new["results"] if isinstance(new, dict) else new)]
+    assert new[0] == "Змішувач 7" and len(new) == 4 and "Генератор без фото" not in new
