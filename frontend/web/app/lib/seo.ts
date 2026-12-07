@@ -90,7 +90,7 @@ interface SitemapUrl {
   image?: string | null;
 }
 
-const STATIC_PAGES = ["/", "/catalog", "/calculators", "/calculators/backup-power", "/calculators/heating", "/delivery", "/contacts"];
+const STATIC_PAGES = ["/", "/catalog", "/calculators", "/calculators/backup-power", "/calculators/heating", "/calculators/radiators", "/calculators/pump", "/calculators/warm-floor", "/delivery", "/contacts"];
 
 function xml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

@@ -1,3 +1,4 @@
+import { Minus, Plus, type LucideIcon } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
 /** Ползунок калькулятора: подпись, крупное значение и сама шкала — менять пальцем, а не вписывать цифры */
@@ -83,5 +84,64 @@ export function Choice<T extends string | number>({
         ))}
       </div>
     </fieldset>
+  );
+}
+
+export const AMBER_TONE = { line: "#d9a514", bg: "#fffbea", icon: "#ffe48a", ink: "#5b4300" };
+export const WATER_TONE = { line: "#4f9fd1", bg: "#eef7fd", icon: "#bfe0f5", ink: "#0b4a6f" };
+
+/** Плитка «что включено / открыто»: касание включает, дальше — «больше / меньше» */
+export function CountTile({
+  icon: Icon,
+  name,
+  note,
+  qty,
+  more,
+  less,
+  tone = AMBER_TONE,
+  onQty,
+}: {
+  icon: LucideIcon;
+  name: string;
+  note: string;
+  qty: number;
+  more: string;
+  less: string;
+  tone?: typeof AMBER_TONE;
+  onQty: (qty: number) => void;
+}) {
+  const on = qty > 0;
+  const step = "grid size-8 place-items-center rounded-full hover:bg-black/5";
+  return (
+    <li
+      className={`flex flex-col rounded-xl border ${on ? "" : "border-line bg-white hover:border-ink"}`}
+      style={on ? { borderColor: tone.line, background: tone.bg } : undefined}
+    >
+      <button
+        type="button"
+        aria-pressed={on}
+        onClick={() => onQty(on ? 0 : 1)}
+        className="flex flex-1 items-start gap-2.5 rounded-xl p-2.5 text-left"
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg" style={{ background: on ? tone.icon : "#f1f2f5" }}>
+          <Icon className="size-5" strokeWidth={1.75} color={on ? tone.ink : "#7a8090"} aria-hidden />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-[13px] leading-tight font-medium">{name}</span>
+          <span className="block text-xs text-muted tabular-nums">{note}</span>
+        </span>
+      </button>
+      {on && (
+        <span className="flex items-center justify-between px-1.5 pb-1.5">
+          <button type="button" aria-label={`${less}: ${name}`} onClick={() => onQty(qty - 1)} className={step}>
+            <Minus className="size-4" aria-hidden />
+          </button>
+          <span className="text-sm font-semibold tabular-nums">{qty}</span>
+          <button type="button" aria-label={`${more}: ${name}`} onClick={() => onQty(Math.min(50, qty + 1))} className={step}>
+            <Plus className="size-4" aria-hidden />
+          </button>
+        </span>
+      )}
+    </li>
   );
 }
