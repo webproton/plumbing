@@ -746,7 +746,18 @@ export interface ManageOrder extends ManageOrderRow {
     /** Продано з залишку постачальника: замовити, оприходувати, потім відвантажити */
     on_order?: boolean;
     supplier_name?: string | null;
+    /** Звичайна ціна, поки діє «ціна для своїх» */
+    regular_price?: Money | null;
   }[];
+  /** «Ціна для своїх»; null — замовлення веде не цей продавець */
+  friend_price?: {
+    applied: boolean;
+    allowed: boolean;
+    with_cost: number;
+    without_cost: number;
+    regular_total: Money;
+    options: { percent: number; total: Money }[];
+  } | null;
   next_statuses: { value: OrderStatus; label: string }[];
   can_manage: boolean;
   np_city_ref: string;

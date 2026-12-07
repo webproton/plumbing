@@ -1,4 +1,5 @@
-import { ArrowRight, FileText, Mail, Phone, RefreshCw, Save, Truck, UserCheck, XCircle } from "lucide-react";
+import { ArrowRight, FileText, HeartHandshake, Mail, Phone, RefreshCw, RotateCcw, Save, Truck, UserCheck, XCircle } from "lucide-react";
+import { useState } from "react";
 import { data, Form, useNavigation } from "react-router";
 
 import { Table, TableWrap, Td, Th } from "~/components/seller/Table";
@@ -51,6 +52,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     if (intent === "payment")
       await api.post(`${base}/payment/`, { payment_status: form.get("payment_status") });
     if (intent === "note") await api.post(`${base}/note/`, { manager_note: form.get("manager_note") ?? "" });
+    if (intent === "friend") await api.post(`${base}/friend-price/`, { percent: Number(form.get("percent")) || null });
     if (intent === "assign") await api.post(`${base}/assign/`);
     if (intent === "ttn") await api.post(`${base}/ttn/`, { ttn: form.get("ttn") ?? "" });
     if (intent === "ttn_refresh") await api.post(`${base}/ttn/refresh/`);
@@ -215,7 +217,12 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
                     </div>
                   </Td>
                   <Td align="right">{formatQty(it.quantity)}</Td>
-                  <Td align="right">{formatPrice(it.unit_price)}</Td>
+                  <Td align="right">
+                    {it.regular_price && Number(it.regular_price) > Number(it.unit_price) && (
+                      <span className="text-muted block text-xs line-through">{formatPrice(it.regular_price)}</span>
+                    )}
+                    {formatPrice(it.unit_price)}
+                  </Td>
                   <Td align="right">{formatPrice(it.line_total)}</Td>
                 </tr>
               ))}
@@ -232,6 +239,7 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
         </TableWrap>
       </section>
 
+      <FriendPriceCard order={order} />
       <DeliveryCard order={order} />
       <MailCard order={order} />
 
@@ -338,6 +346,78 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
         </Card>
       )}
     </div>
+  );
+}
+
+/** «Ціна для своїх»: закупка, а де її немає — мінус обраний відсоток; до оплати й ТТН, з поверненням назад */
+function FriendPriceCard({ order }: { order: ManageOrder }) {
+  const t = useT();
+  const nav = useNavigation();
+  const [percent, setPercent] = useState(order.friend_price?.options[0]?.percent ?? 10);
+  const fp = order.friend_price;
+  if (!fp || (!fp.allowed && !fp.applied)) return null;
+  const busy = nav.state !== "idle" && nav.formData?.get("intent") === "friend";
+  const total = fp.options.find((o) => o.percent === percent)?.total ?? order.total_price;
+
+  return (
+    <Card className="space-y-3 p-5 text-sm">
+      <h2 className="flex items-center gap-2 font-semibold">
+        <HeartHandshake className="size-4" aria-hidden /> {t("ord.friend.title")}
+      </h2>
+      {fp.applied ? (
+        <>
+          <p>
+            {t("ord.friend.applied", {
+              total: formatPrice(order.total_price),
+              regular: formatPrice(fp.regular_total),
+            })}
+          </p>
+          {fp.allowed && (
+            <Form method="post">
+              <input type="hidden" name="intent" value="friend" />
+              <Button type="submit" size="sm" variant="secondary" loading={busy}>
+                <RotateCcw className="size-4" aria-hidden /> {t("ord.friend.reset")}
+              </Button>
+            </Form>
+          )}
+        </>
+      ) : (
+        <Form method="post" className="space-y-3">
+          <input type="hidden" name="intent" value="friend" />
+          <input type="hidden" name="percent" value={percent} />
+          <p className="text-muted">
+            {fp.without_cost === 0
+              ? t("ord.friend.allCost")
+              : fp.with_cost === 0
+                ? t("ord.friend.noCost")
+                : t("ord.friend.someCost", { known: fp.with_cost, unknown: fp.without_cost })}
+          </p>
+          {fp.without_cost > 0 && (
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("ord.friend.percent")}>
+              <span>{t("ord.friend.percent")}</span>
+              {fp.options.map((o) => (
+                <Button
+                  key={o.percent}
+                  type="button"
+                  size="sm"
+                  variant={o.percent === percent ? "primary" : "secondary"}
+                  aria-pressed={o.percent === percent}
+                  onClick={() => setPercent(o.percent)}
+                >
+                  −{o.percent}%
+                </Button>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" size="sm" loading={busy}>
+              {t("ord.friend.apply", { total: formatPrice(total) })}
+            </Button>
+            <span className="text-muted">{t("ord.friend.was", { total: formatPrice(order.total_price) })}</span>
+          </div>
+        </Form>
+      )}
+    </Card>
   );
 }
 

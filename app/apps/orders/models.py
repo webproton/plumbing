@@ -213,6 +213,10 @@ class OrderItem(models.Model):
     unit_cost = models.DecimalField(
         max_digits=14, decimal_places=4, null=True, blank=True, verbose_name="Себестоимость на момент заказа"
     )
+    # обычная цена, пока действует «цена для своих» (services.apply_friend_price); пусто — цена обычная
+    regular_price = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True, verbose_name="Цена до скидки для своих"
+    )
     # своего товара не хватало — продан с остатка поставщика: не резервируется, отгрузка — после оприходования
     on_order = models.BooleanField(default=False, verbose_name="Под заказ у поставщика")
     supplier = models.ForeignKey(
