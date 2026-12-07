@@ -167,7 +167,7 @@ class OpencartSiteAdapter(SiteAdapter):
         "Ссылка источника — главная страница сайта."
     )
     option_fields = {
-        "sitemap_url": gettext_lazy("Карта сайта (sitemap.xml) — брать товары из неё, без обхода разделов"),
+        "sitemap_url": gettext_lazy("Карта сайта (sitemap.xml) — брать товары из неё; новинки, которых там нет, — из разделов ниже"),
         "skip_sections": gettext_lazy("Пропускать адреса, где есть (по одному в строке), например /archiv/"),
         "start_urls": gettext_lazy("Разделы, с которых начать (по одному в строке; пусто — с главной)"),
         "max_products": gettext_lazy("Максимум товаров за синхронизацию (по умолчанию 3000)"),
@@ -203,7 +203,9 @@ class OpencartSiteAdapter(SiteAdapter):
         host = urlsplit(root).netloc
         skip = self._lines("skip_sections")
         sitemap = str(self.option("sitemap_url", "") or "").strip()
-        starts = self._sitemap_products(sitemap, host) if sitemap else self._lines("start_urls") or [root]
+        # карта сайта отстаёт (vitals.ua: без новинок) — вместе с ней обходим указанные разделы, но не дальше них
+        sections = [urljoin(root, u) for u in self._lines("start_urls")] if sitemap else []
+        starts = [*self._sitemap_products(sitemap, host), *sections] if sitemap else self._lines("start_urls") or [root]
         starts = [u for u in starts if not any(part in u for part in skip)]
         max_products = int(self.option("max_products", 3000) or 3000)
         max_pages = max(max_products * 3, 300)
@@ -237,8 +239,8 @@ class OpencartSiteAdapter(SiteAdapter):
                 if item:
                     items.append(item)
                 continue
-            if sitemap:  # в карте сайта уже все товары — по ссылкам не ходим
-                continue
+            if sitemap and not any(url.startswith(s) for s in sections):
+                continue  # по ссылкам ходим только внутри указанных разделов
             links = []
             for href in LINK.findall(page):
                 link = urljoin(url, html.unescape(href)).split("#")[0]
@@ -249,9 +251,12 @@ class OpencartSiteAdapter(SiteAdapter):
                     and link not in links
                     and not any(part in link for part in skip)
                     and _last_segment(link) not in product_slugs
+                    and (not sitemap or any(link.startswith(s) for s in sections))
                 ):
                     links.append(link)
-            if not menu:
+            if sitemap:
+                queue[:0] = links
+            elif not menu:
                 menu = set(links)  # первая страница: её ссылки — общее меню сайта
                 queue.extend(links)
             else:

@@ -138,6 +138,30 @@ def test_sitemap_gives_products_without_archive(monkeypatch, seller):
     assert opened == list(pages)
 
 
+def test_sitemap_with_sections_finds_new_products(monkeypatch, seller):
+    """Новинки, которых ещё нет в карте сайта, берём из указанных разделов; за их пределы не ходим."""
+    pages = {
+        f"{ROOT}sitemap.xml": f"<url><loc>{ROOT}heneratory/ig-35</loc><priority>1.0</priority></url>",
+        f"{ROOT}heneratory/ig-35": _product_page("Генератор IG 3.5b", "119305", "21990", []),
+        f"{ROOT}stantsii/": f'<a href="{ROOT}stantsii/?page=2">2</a> <a href="{ROOT}heneratory/ig-35">x</a> <a href="{ROOT}about">x</a>',
+        f"{ROOT}stantsii/?page=2": f'<a href="{ROOT}stantsii/psg-300">Станція</a> <a href="{ROOT}archiv/old">x</a>',
+        f"{ROOT}stantsii/psg-300": _product_page("Станція PSG-300i", "230001", "8999", []),
+    }
+    source = ImportSource.objects.create(
+        seller=seller, name="Vitals", kind="web", adapter="opencart_site", url=ROOT,
+        options={"delay_seconds": 0, "sitemap_url": f"{ROOT}sitemap.xml", "start_urls": f"{ROOT}stantsii/"},
+    )
+    opened = []
+
+    def fake_get(self, url, **kw):
+        opened.append(url)
+        return SimpleNamespace(content=pages[url].encode())
+
+    monkeypatch.setattr("app.apps.imports.connectors.web.SiteAdapter.get", fake_get)
+    assert [i.name for i in get_connector(source).fetch().items] == ["Генератор IG 3.5b", "Станція PSG-300i"]
+    assert opened == list(pages)
+
+
 def test_numeric_code_of_other_supplier_is_not_same_product(seller):
     """Одинаковый цифровой код у двух поставщиков — разные товары; буквенный артикул производителя — один товар."""
     first, second = (ImportSource.objects.create(seller=seller, name=name, currency="UAH") for name in ("sanwell", "Vitals"))

@@ -106,6 +106,16 @@ export interface ProductListItem {
   first_variant: Variant | null;
 }
 
+/** Перший блок головної: плитки розділів і товари з них */
+export interface Popular {
+  tiles: {
+    key: "batteries" | "generators" | "stations" | "boilers" | "radiators" | "plumbing";
+    query: string;
+    photo: string;
+  }[];
+  products: ProductListItem[];
+}
+
 export interface ProductPhoto {
   id: number;
   photo: string;

@@ -1,3 +1,4 @@
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Min, Prefetch
 from django.utils.translation import gettext as _
@@ -5,11 +6,15 @@ from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from app.apps.storefronts.resolve import current
 from app.apps.storefronts.scope import scope_categories, scope_products, with_products
 
 from .catalog.facets import category_facets
+from .catalog.popular import KEY as POPULAR_KEY
+from .catalog.popular import TTL as POPULAR_TTL
+from .catalog.popular import popular
 from .filters import ProductFilters
 from .models import Category, Product, ProductVariant, Wishlist
 from .search import cached_vocab, with_suggestion
@@ -77,6 +82,22 @@ class NewProducts(viewsets.GenericViewSet, mixins.ListModelMixin):
 
     def get_queryset(self):
         return scope_products(catalog_queryset(), current(self.request)).order_by("-id")[:6]
+
+
+class PopularView(APIView):
+    """Первый блок главной общего магазина: плитки ходовых разделов и товары из них (catalog/popular.py)."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        if current(request):
+            return Response({"tiles": [], "products": []})  # у витрины клиента свои направления
+        data = cache.get(POPULAR_KEY)
+        if data is None:
+            tiles, products = popular(scope_products(catalog_queryset(), None))
+            data = {"tiles": tiles, "products": ProductListSerializer(products, many=True).data}
+            cache.set(POPULAR_KEY, data, POPULAR_TTL)
+        return Response(data)
 
 
 class CategoryList(viewsets.GenericViewSet, mixins.ListModelMixin, mixins.RetrieveModelMixin):
