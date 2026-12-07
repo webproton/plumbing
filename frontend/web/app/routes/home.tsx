@@ -47,31 +47,68 @@ export async function loader({ context }: Route.LoaderArgs) {
   return { newProducts, popular };
 }
 
-/** Перший екран: ходові розділи (порядок — з API, catalog/popular.py) */
-function PopularTiles({ tiles }: { tiles: Popular["tiles"] }) {
+type Tile = Popular["tiles"][number];
+
+/** Три плитки першого екрана; менші посилання — сусідні розділи. Порожній розділ API не віддає — його й не показуємо */
+const GROUPS: {
+  keys: Tile["key"][];
+  links?: { query: string; label: "home.popular.mixers" | "home.popular.toilets" }[];
+}[] = [
+  { keys: ["boilers", "radiators"] },
+  { keys: ["stations", "generators", "batteries"] },
+  {
+    keys: ["plumbing"],
+    links: [
+      { query: "category=santekhnika&search=змішувач", label: "home.popular.mixers" },
+      { query: "category=unitazy-instaliatsii", label: "home.popular.toilets" },
+    ],
+  },
+];
+
+function PopularTiles({ tiles }: { tiles: Tile[] }) {
   const t = useT();
+  const groups = GROUPS.map(({ keys, links = [] }) => {
+    const [main, ...rest] = keys.flatMap((key) => tiles.filter((tile) => tile.key === key));
+    const more = [
+      ...rest.map((tile) => ({ query: tile.query, label: t(`home.popular.${tile.key}`) })),
+      ...links.map((link) => ({ query: link.query, label: t(link.label) })),
+    ];
+    return { main, more };
+  }).filter((group) => group.main);
   return (
     <section className="from-brand-700 to-brand-500 rounded-3xl bg-gradient-to-br p-4 sm:p-8">
       <h1 className="mb-4 px-1 text-2xl font-extrabold tracking-tight text-white sm:mb-6 sm:text-4xl">
         {t("home.popular.title")}
       </h1>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4">
-        {tiles.map((tile) => (
-          <li key={tile.key}>
-            <Link
-              to={`/catalog?${tile.query}`}
-              className="text-ink hover:text-brand-700 group flex h-full flex-col overflow-hidden rounded-2xl bg-white"
-            >
-              <img
-                src={thumb(tile.photo, 400)}
-                alt=""
-                className="h-24 w-full object-contain p-2 transition-transform group-hover:scale-105 motion-reduce:transition-none sm:h-40 sm:p-4"
-              />
-              <span className="mt-auto flex items-center justify-between gap-2 px-3 pb-3 font-semibold sm:px-5 sm:pb-4 sm:text-lg">
-                {t(`home.popular.${tile.key}`)}
-                <ArrowRight className="text-brand-600 size-5 shrink-0" aria-hidden />
-              </span>
+      <ul className="grid gap-3 sm:grid-cols-3 lg:gap-4">
+        {groups.map(({ main, more }) => (
+          <li
+            key={main.key}
+            className="flex items-center rounded-2xl bg-white p-3 sm:flex-col sm:items-stretch sm:p-5"
+          >
+            <Link to={`/catalog?${main.query}`} tabIndex={-1} aria-hidden className="shrink-0">
+              <img src={thumb(main.photo, 400)} alt="" className="size-24 object-contain sm:h-52 sm:w-full" />
             </Link>
+            <div className="min-w-0 flex-1 pl-4 sm:pt-4 sm:pl-0">
+              <Link
+                to={`/catalog?${main.query}`}
+                className="text-ink hover:text-brand-700 flex items-center justify-between gap-2 text-lg font-bold sm:text-xl"
+              >
+                {t(`home.popular.${main.key}`)}
+                <ArrowRight className="text-brand-600 size-5 shrink-0" aria-hidden />
+              </Link>
+              <p className="flex flex-wrap gap-x-4">
+                {more.map((link) => (
+                  <Link
+                    key={link.query}
+                    to={`/catalog?${link.query}`}
+                    className="text-brand-600 py-1 text-sm hover:underline"
+                  >
+                    {link.label}
+                  </Link>
+                ))}
+              </p>
+            </div>
           </li>
         ))}
       </ul>
@@ -87,25 +124,9 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   return (
     <div className="space-y-12">
       {popular.tiles.length > 0 ? (
-        <>
-          <PopularTiles tiles={popular.tiles} />
-          <section>
-            <h2 className="mb-4 text-xl font-bold">{t("home.popular.products")}</h2>
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-              {popular.products.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
-          </section>
-          <section className="border-line rounded-2xl border bg-white p-5">
-            <p className="mb-3 font-semibold">{t("home.hero.callback")}</p>
-            <div className="max-w-lg">
-              <CallbackForm />
-            </div>
-          </section>
-        </>
+        <PopularTiles tiles={popular.tiles} />
       ) : (
-        <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700 to-brand-500 px-6 py-12 text-white sm:px-12 sm:py-16">
+        <section className="from-brand-700 to-brand-500 overflow-hidden rounded-3xl bg-gradient-to-br px-6 py-12 text-white sm:px-12 sm:py-16">
           <div className="max-w-2xl space-y-5">
             <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">
               {root?.storefront ? root.siteName : t("home.hero.title")}
@@ -132,15 +153,26 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           { icon: Truck, title: t("home.usp.delivery.title"), text: t("home.usp.delivery.text") },
           { icon: Wrench, title: t("home.usp.help.title"), text: t("home.usp.help.text") },
         ].map(({ icon: Icon, title, text }) => (
-          <div key={title} className="flex gap-4 rounded-2xl border border-line bg-white p-5">
-            <Icon className="size-8 shrink-0 text-brand-600" aria-hidden />
+          <div key={title} className="border-line flex gap-4 rounded-2xl border bg-white p-5">
+            <Icon className="text-brand-600 size-8 shrink-0" aria-hidden />
             <div>
               <p className="font-semibold">{title}</p>
-              <p className="text-sm text-muted">{text}</p>
+              <p className="text-muted text-sm">{text}</p>
             </div>
           </div>
         ))}
       </section>
+
+      {popular.products.length > 0 && (
+        <section>
+          <h2 className="mb-4 text-xl font-bold">{t("home.popular.products")}</h2>
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+            {popular.products.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {categories.length > 0 && (
         <section>
@@ -150,9 +182,11 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               <Link
                 key={c.id}
                 to={`/catalog?category=${c.slug}`}
-                className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-white p-4 text-center text-sm font-medium hover:border-brand-500 hover:text-brand-700"
+                className="border-line hover:border-brand-500 hover:text-brand-700 flex flex-col items-center gap-2 rounded-2xl border bg-white p-4 text-center text-sm font-medium"
               >
-                {c.photo && <img src={thumb(c.photo, 160)} alt="" className="h-16 object-contain" loading="lazy" />}
+                {c.photo && (
+                  <img src={thumb(c.photo, 160)} alt="" className="h-16 object-contain" loading="lazy" />
+                )}
                 {c.name}
               </Link>
             ))}
@@ -164,7 +198,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         <section>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-xl font-bold">{t("home.new")}</h2>
-            <Link to="/catalog?ordering=new" className="text-sm font-medium text-brand-600 hover:underline">
+            <Link to="/catalog?ordering=new" className="text-brand-600 text-sm font-medium hover:underline">
               {t("home.seeAll")}
             </Link>
           </div>
@@ -172,6 +206,15 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             {loaderData.newProducts.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
+          </div>
+        </section>
+      )}
+
+      {popular.tiles.length > 0 && (
+        <section className="border-line flex flex-col gap-4 rounded-2xl border bg-white p-5 lg:flex-row lg:items-center lg:justify-between">
+          <p className="font-semibold">{t("home.hero.callback")}</p>
+          <div className="lg:w-lg">
+            <CallbackForm />
           </div>
         </section>
       )}

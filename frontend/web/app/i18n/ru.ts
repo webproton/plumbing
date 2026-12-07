@@ -86,6 +86,8 @@ const base: Omit<Dict, keyof typeof sellerRu | keyof typeof importRu | keyof typ
   "home.popular.boilers": "Котлы",
   "home.popular.radiators": "Радиаторы",
   "home.popular.plumbing": "Сантехника",
+  "home.popular.mixers": "Смесители",
+  "home.popular.toilets": "Унитазы",
   "home.categories": "Категории",
   "home.new": "Новинки",
   "home.seeAll": "Смотреть все",

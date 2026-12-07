@@ -87,6 +87,8 @@ const base = {
   "home.popular.boilers": "Котли",
   "home.popular.radiators": "Радіатори",
   "home.popular.plumbing": "Сантехніка",
+  "home.popular.mixers": "Змішувачі",
+  "home.popular.toilets": "Унітази",
   "home.categories": "Категорії",
   "home.new": "Новинки",
   "home.seeAll": "Дивитися всі",
