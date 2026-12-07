@@ -168,3 +168,30 @@ def test_search_like_people_type(client):
     assert find("фильтр для воды") == ["Фільтр для води потрійний"]
     assert find("кран шаровый") == ["Кран кульовий 1/2 Koer"]
     assert find("унитаз") == []
+
+
+def test_popular_order_and_only_buyable(client):
+    """Главная: сначала аккумуляторы и генераторы, потом котлы; без фото, без остатка и кронштейны не берём."""
+    from django.core.cache import cache
+
+    from app.apps.products.catalog.services import ensure_taxonomy
+    from app.apps.products.catalog.taxonomy import VERTICALS
+
+    cache.clear()
+    leaves = {**ensure_taxonomy(VERTICALS["power"]), **ensure_taxonomy(VERTICALS["plumbing"])}
+
+    def add(name, slug, price=1000, photo="p.jpg", qty=5):
+        product = Product.objects.create(name=name, category=leaves[slug], photo=photo)
+        ProductVariant.objects.create(product=product, price=price, available=True, supplier_qty=qty)
+
+    add("Електричний котел 9 кВт", "kotly")
+    add("Клапан антиконденсаційний", "kotly", 10)
+    add("Генератор бензиновий 3 кВт", "heneratory")
+    add("Генератор без фото", "heneratory", photo="")
+    add("Генератор, якого немає", "heneratory", qty=None)
+    add("Батарея акумуляторна 100 А·год", "akumuliatory")
+    data = client.get("/api/popular/").json()
+    assert [tile["key"] for tile in data["tiles"]] == ["batteries", "generators", "boilers"]
+    assert [p["name"] for p in data["products"]] == [
+        "Батарея акумуляторна 100 А·год", "Генератор бензиновий 3 кВт", "Електричний котел 9 кВт",
+    ]

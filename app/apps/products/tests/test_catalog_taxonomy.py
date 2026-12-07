@@ -156,6 +156,32 @@ def test_vitals_power_names(name, supplier_category, slug):
     assert leaf.slug == slug
 
 
+@pytest.mark.parametrize(
+    ("vertical", "name", "slug"),
+    [
+        ("power", "Блок автоматичного вводу резерву Vitals ATS 10/230 Генератори", "aksesuary-heneratoriv"),
+        ("power", "Кабель керування для паралельної роботи генераторів Vitals", "aksesuary-heneratoriv"),
+        ("tools", "Затискач маси Vitals L170 300A Зварювальне обладнання", "zvariuvannia"),
+        ("tools", "Комплект захисного скла для маски зварника Vitals Master 1.0", "zvariuvannia"),
+        ("tools", "Магніт для зварювання Стріла Vitals AMW 11кг", "zvariuvannia"),
+        ("tools", "Компресор повітряний Vitals GK24.t47-8a Силова техніка", "kompresory"),
+        ("tools", "Мотопомпа бензинова Vitals USK 2-30b", "motopompy"),
+        ("tools", "Двигyн дизельний Vitals DM 14.0kne", "dvyhuny"),
+        ("tools", "Шків на два струмки для валу, діаметром 20,00 для двигуна", "dvyhuny"),
+        ("tools", "Віброрейка для бетону бензинова Vitals Master VBF 36-4so", "budivelna-tekhnika"),
+        ("tools", "Бензоріз Vitals Master BG 7435wt", "budivelna-tekhnika"),
+        ("tools", "Тачка одноколісна 100/180 (п)", "tachky"),
+        ("tools", "Клей-піна побутова з трубочкою 750 мл Vitals Fix", "budivelna-khimiia"),
+        ("tools", "Герметик акриловий білий 280 мл Vitals Fix", "budivelna-khimiia"),
+        ("plumbing", "Обігрівач газовий Vitals GH-302", "obihrivachi"),
+        ("plumbing", "Електричний тепловентилятор Vitals EH-303", "obihrivachi"),
+        ("plumbing", "Ніжка універсальна для обігрівачів Vitals", "obihrivachi"),
+    ],
+)
+def test_vitals_equipment_names(vertical, name, slug):
+    assert classify(name, VERTICALS[vertical])[1].slug == slug
+
+
 @pytest.mark.django_db
 def test_power_tree_and_attributes():
     leaves = ensure_taxonomy(VERTICALS["power"])
