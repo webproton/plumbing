@@ -154,6 +154,9 @@ class CartCreateSerializer(CartBaseSerializer):
             cart = Cart.objects.filter(cart_uuid=cart_uuid, customer=None, orders=None).first()
 
         if cart is None:
+            # номер из браузера занят чужой или уже оформленной корзиной (вышел из аккаунта, сессия истекла) — новый
+            if cart_uuid and Cart.objects.filter(cart_uuid=cart_uuid).exists():
+                cart_uuid = None
             cart = Cart.objects.create(
                 cart_uuid=cart_uuid or uuid.uuid4(),
                 customer=user if user.is_authenticated else None,

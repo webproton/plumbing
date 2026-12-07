@@ -169,3 +169,16 @@ def test_cart_update_permission_denied(api_client, user):
     payload = {"cart_items": [{"product": ProductFactory().id, "quantity": 1, "variant": None}]}
     response = api_client.put(url, payload, format="json")
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_stale_uuid_of_users_cart_gives_guest_new_cart(api_client, user, product_variant):
+    """Сессия истекла, в браузере остался номер корзины из аккаунта: «В корзину» не падает и чужую корзину не трогает."""
+    old = CartFactory(customer=user)
+    items = [{"product": product_variant.product.id, "variant": product_variant.id, "quantity": 1}]
+    response = api_client.post(
+        reverse("orders:cart-list"), {"cart_uuid": str(old.cart_uuid), "cart_items": items}, format="json"
+    )
+    assert response.status_code == 201
+    assert response.json()["cart_uuid"] != str(old.cart_uuid)
+    assert not old.cart_items.exists()
