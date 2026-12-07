@@ -10,6 +10,7 @@ link_items / publish_items / ignore_items — ручные действия пр
 """
 
 import logging
+import re
 from dataclasses import asdict
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -53,6 +54,14 @@ ITEM_FIELDS = [
     "photos",
     "params",
 ]
+
+
+_BOX_CODE = re.compile(r"\s*\{[\d\s/.,*xх-]+\}")
+
+
+def shop_name(name: str) -> str:
+    """Название для витрины: без кода фасовки оптовика — «Муфта 75 {32/8}» → «Муфта 75»."""
+    return (_BOX_CODE.sub("", name).strip() or name)[:255]
 
 
 # у модели размеры по умолчанию 10 (наследие мебели) — у товаров поставщика их нет, не показываем выдуманные
@@ -534,7 +543,7 @@ def publish_items(source: ImportSource, item_ids, *, category: Category | None =
             continue
         with transaction.atomic():
             product = Product.objects.create(
-                name=item.name[:255],
+                name=shop_name(item.name),
                 seller=source.seller,
                 category=categories.category_for(item.name, item.category_name or item.brand, item.params),
                 description=item.description or None,
@@ -545,7 +554,7 @@ def publish_items(source: ImportSource, item_ids, *, category: Category | None =
             barcode_free = item.barcode and not ProductVariant.objects.filter(barcode=item.barcode).exists()
             variant = ProductVariant(
                 product=product,
-                variant_name=item.name[:255],
+                variant_name=shop_name(item.name),
                 code=item.sku if code_free else None,
                 barcode=item.barcode if barcode_free else None,
                 cost_price=pricing.cost(item),

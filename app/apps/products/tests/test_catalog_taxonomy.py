@@ -97,6 +97,8 @@ def test_resolver_only_classifies_for_vertical_nodes():
     assert resolver.category_for("Змішувач для кухні") == leaves["zmishuvachi-kukhnia"]
     assert resolver.category_for("Щось незрозуміле") == leaves["santekhnika-inshe"]
     assert resolver.attributes("Кран 1/2\"", params={"Матеріал": "сталь"})["Матеріал"] == "сталь"
+    tech = {"Wholesale price@Rate": "46.55", "media.media-item.@url": "https://x", "Article": "A1", "package-contents": "Кран"}
+    assert {k for k in resolver.attributes("Кран", params=tech) if k.isascii() or "Комплект" in k} == {"Комплект поставки"}
 
     fixed = leaves["radiatory"]
     assert CategoryResolver(fixed).category_for("Змішувач для кухні") == fixed  # лист — всё как раньше
