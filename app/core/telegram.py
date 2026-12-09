@@ -5,7 +5,6 @@ import logging
 
 import requests
 from django.conf import settings
-from django.core.cache import cache
 
 logger = logging.getLogger(__name__)
 
@@ -17,18 +16,14 @@ def esc(value) -> str:
     return html.escape(str(value)) if value not in (None, "") else "—"
 
 
-def next_manager_chat_id():
-    """Round-robin по менеджерам; счётчик в общем кэше, а не в памяти процесса."""
-    managers = settings.TELEGRAM_MANAGERS
-    if not managers:
-        return None
-    key = "telegram:manager_rr"
-    cache.add(key, 0, timeout=None)
-    try:
-        idx = cache.incr(key)
-    except ValueError:
-        idx = 0
-    return managers[idx % len(managers)]
+def manager_chat_ids() -> list:
+    """Кому писать о заказах и заявках: всем из MANAGERS (решение владельца 09.12.2026 — каждый видит всё)."""
+    return list(dict.fromkeys(settings.TELEGRAM_MANAGERS))
+
+
+def send_to_managers(text) -> bool:
+    """→ True, если дошло хотя бы одному."""
+    return sum(send_message(chat_id, text) for chat_id in manager_chat_ids()) > 0
 
 
 def send_message(chat_id, text) -> bool:

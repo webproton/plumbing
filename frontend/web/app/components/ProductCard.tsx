@@ -39,7 +39,7 @@ export function ProductCard({ product }: { product: ProductListItem }) {
           {product.name}
         </Link>
         <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-          <Price value={product.price} original={variant?.original_price} from />
+          <Price value={product.price} original={variant?.original_price} />
           <Badge tone={availability === "out" ? "muted" : "success"}>
             {availability === "out" ? t("product.outOfStock") : t("product.inStock")}
           </Badge>
