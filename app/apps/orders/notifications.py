@@ -31,10 +31,10 @@ def _items_text(order):
 
 
 def send_manager_telegram(order: Order):
-    chat_id = telegram.next_manager_chat_id()
-    if not chat_id:
+    chat_ids = telegram.manager_chat_ids()
+    if not chat_ids:
         return
-    manager = User.objects.filter(telegram=chat_id).first()
+    manager = User.objects.filter(telegram=chat_ids[0]).first()  # ответственный — первый в списке
     if manager and not order.manager_id:
         Order.objects.filter(pk=order.pk).update(manager=manager)
 
@@ -52,7 +52,7 @@ def send_manager_telegram(order: Order):
         f"{e(_items_text(order))}\n\n"
         f"<b>Итого: {order.total_price} ₴</b>"
     )
-    telegram.send_message(chat_id, text)
+    telegram.send_to_managers(text)
 
 
 def notify_order_created(order_id: int):

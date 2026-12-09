@@ -21,8 +21,7 @@ def callback_request(request):
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
 
-    chat_id = telegram.next_manager_chat_id()
-    if not chat_id:
+    if not telegram.manager_chat_ids():
         return Response({"detail": _("Сервис временно недоступен")}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
     e = telegram.esc
@@ -34,7 +33,7 @@ def callback_request(request):
     )
     if data.get("comment"):
         text += f"\n\n{e(data['comment'])}"
-    if not telegram.send_message(chat_id, text):
+    if not telegram.send_to_managers(text):
         return Response(
             {"detail": _("Не удалось отправить заявку, попробуйте позже")}, status=status.HTTP_503_SERVICE_UNAVAILABLE
         )

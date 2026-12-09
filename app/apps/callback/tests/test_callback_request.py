@@ -10,7 +10,7 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def sent(monkeypatch):
     messages = []
-    monkeypatch.setattr("app.core.telegram.next_manager_chat_id", lambda: 1)
+    monkeypatch.setattr("app.core.telegram.manager_chat_ids", lambda: [1])
     monkeypatch.setattr("app.core.telegram.send_message", lambda chat_id, text: messages.append(text) or True)
     cache.clear()  # ограничение 10 заявок в минуту с адреса
     return messages
@@ -21,6 +21,16 @@ def test_comment_goes_to_manager_escaped(sent):
     response = APIClient().post("/api/callback/request/", {"phone": "0501234567", "comment": comment}, format="json")
     assert response.status_code == 201
     assert "Станція від 700 Вт·год &lt;b&gt;" in sent[0] and "+380501234567" in sent[0]
+
+
+def test_every_manager_gets_it(monkeypatch, settings):
+    """Заявку видят все из MANAGERS, а не по очереди; дошло хоть одному — успех."""
+    settings.TELEGRAM_MANAGERS = ["11", "22", "11"]
+    got = []
+    monkeypatch.setattr("app.core.telegram.send_message", lambda chat_id, text: got.append(chat_id) or chat_id == "22")
+    cache.clear()
+    response = APIClient().post("/api/callback/request/", {"phone": "0501234567"}, format="json")
+    assert response.status_code == 201 and got == ["11", "22"]
 
 
 def test_without_comment_as_before(sent):
