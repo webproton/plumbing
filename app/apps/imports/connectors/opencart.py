@@ -46,6 +46,23 @@ BIG_IMAGE = re.compile(
     re.IGNORECASE,
 )
 TAG = re.compile(r"<[^>]+>")
+# сайт без разметки schema.org (zegor.ua): товар — страница с кнопкой «Купити» (поле product_id) и заголовком h1
+PRODUCT_FORM = re.compile(r"""name=["']product_id["']""", re.IGNORECASE)
+H1 = re.compile(r"<h1[^>]*>(.*?)</h1>", re.IGNORECASE | re.DOTALL)
+PRICE_HTML = re.compile(
+    r"""class=["'][^"']*(?:product-price__main|price-new|product-price)[^"']*["'][^>]*>\s*(?:<[^>]+>\s*)*([\d\s.,]+)""",
+    re.IGNORECASE,
+)
+# фото товара — ссылки галереи с подписью-названием (иконки меню data-src не берём)
+GALLERY = re.compile(
+    r"""<a[^>]+href=["']([^"']+/image/(?:cache/)?catalog/[^"']+\.(?:jpe?g|png|webp))["'][^>]*title=["']([^"']*)["']""",
+    re.IGNORECASE,
+)
+# описание сразу после блока покупки, перед «Доставка / Оплата» (zegor.ua)
+DESCRIPTION_HTML = re.compile(
+    r"""<div[^>]+class=["']mb-3["'][^>]*>(.*?)</div>\s*<div[^>]+class=["'][^"']*product-info""", re.IGNORECASE | re.DOTALL
+)
+CRUMB = re.compile(r"""<li[^>]+class=["'][^"']*breadcrumb-item[^"']*["'][^>]*>(.*?)</li>""", re.IGNORECASE | re.DOTALL)
 SITEMAP_URL = re.compile(r"<url>(.*?)</url>", re.DOTALL)
 SITEMAP_LOC = re.compile(r"<loc>\s*([^<]+?)\s*</loc>")
 # один товар сайт показывает по многим адресам (в каждом разделе, с ?page=1) — главный адрес в canonical
@@ -80,7 +97,7 @@ def _breadcrumbs(page: str) -> list[str]:
         if isinstance(data, dict) and data.get("@type") == "BreadcrumbList":
             items = sorted(data.get("itemListElement", []), key=lambda i: i.get("position", 0))
             return [str((i.get("item") or {}).get("name") or i.get("name") or "") for i in items]
-    return []
+    return [_text(c) for c in CRUMB.findall(page)]
 
 
 def _as_list(value) -> list:
@@ -106,9 +123,25 @@ def _last_segment(url: str) -> str:
     return urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
 
 
+def _product_from_html(page: str) -> list[dict]:
+    """Нет разметки schema.org: название из h1, цена из блока цены. Без кнопки покупки — не товар (раздел)."""
+    title = H1.search(page)
+    if not PRODUCT_FORM.search(page) or not title or not _text(title.group(1)):
+        return []
+    price = PRICE_HTML.search(page)
+    amount = re.sub(r"\s", "", price.group(1)).replace(",", ".").strip(".") if price else ""
+    name = _text(title.group(1))
+    photos = [href for href, caption in GALLERY.findall(page) if _text(caption) == name]
+    description = DESCRIPTION_HTML.search(page)
+    return [{
+        "name": name, "offers": {"price": amount or None, "priceCurrency": "UAH"}, "image": photos, "html": True,
+        "description": description.group(1).strip() if description else "",
+    }]
+
+
 def parse_product(page: str, url: str) -> dict | None:
     """Страница товара → значения для build_item (+ характеристики). None — не товар."""
-    products = _products_from_jsonld(page)
+    products = _products_from_jsonld(page) or _product_from_html(page)
     if not products:
         return None
     url = canonical_url(page, url)
@@ -118,12 +151,15 @@ def parse_product(page: str, url: str) -> dict | None:
     if offer.get("@type") == "AggregateOffer" and ITEM_LIST.search(page):
         return None  # страница раздела: «товар» из разметки — это список с диапазоном цен (vitals.ua)
     photos = []
-    for image in [*_as_list(product.get("image")), *BIG_IMAGE.findall(page)]:
-        full = urljoin(url, _large(str(image)))
+    from_html = product.get("html", False)  # без разметки: только фото галереи, описание — из блока товара
+    for image in [*_as_list(product.get("image")), *([] if from_html else BIG_IMAGE.findall(page))]:
+        # фото галереи уже крупные (…-1200.jpg из кэша): оригинал без кэша у такого сайта — 404 или 2–3 МБ
+        full = urljoin(url, str(image) if from_html else _large(str(image)))
         if full not in photos and "/catalog/" in full and "logo" not in full.lower() and "icon" not in full.lower():
             photos.append(full)
-    code = CODE.search(page)
-    description = DESCRIPTION.search(page)
+    # «код товару» бывает и в подсказке поиска (placeholder="…код товару" class=…) — такое не код
+    code = next((m for m in CODE.finditer(page) if not re.search(r"[\"=]", m.group(1))), None)
+    description = None if from_html else DESCRIPTION.search(page)
     brand = product.get("brand")
     crumbs = [c for c in _breadcrumbs(page) if c][1:-1]  # без «Головна» и самого товара
     availability = str(offer.get("availability") or "")
@@ -146,7 +182,7 @@ def parse_product(page: str, url: str) -> dict | None:
         # «Комоди, Комоди, Фріда …» — первый раздел
         "category": " / ".join(crumbs[-2:]) if crumbs else str(product.get("category") or "").split(",")[0].strip(),
         # вкладка «Опис» полнее, чем описание в разметке
-        "description": (description.group(1)[:30000] if description else "")
+        "description": (description.group(1)[:30000] if description else str(product.get("html") and product["description"] or ""))
         or html.unescape(str(product.get("description") or "")),
         "url": url,
         "price": offer.get("price"),
@@ -172,6 +208,9 @@ class OpencartSiteAdapter(SiteAdapter):
         "start_urls": gettext_lazy("Разделы, с которых начать (по одному в строке; пусто — с главной)"),
         "max_products": gettext_lazy("Максимум товаров за синхронизацию (по умолчанию 3000)"),
         "delay_seconds": gettext_lazy("Пауза между запросами, сек (по умолчанию 0,5)"),
+        "always_available": gettext_lazy(
+            "Считать все товары в наличии (под заказ), даже если сайт пишет «нет» — сайт поставщика не всегда обновляют: 1 — да"
+        ),
     }
 
     def login(self) -> None:  # сайт открытый
@@ -210,6 +249,7 @@ class OpencartSiteAdapter(SiteAdapter):
         max_products = int(self.option("max_products", 3000) or 3000)
         max_pages = max(max_products * 3, 300)
         delay = float(self.option("delay_seconds", 0.5) or 0)
+        always_available = str(self.option("always_available", "") or "").strip().lower() in ("1", "true", "так", "да", "yes")
         queue, seen, items, errors = [urljoin(root, u) for u in starts], set(), [], 0
         menu: set[str] = set()  # ссылки, которые есть на каждой странице (меню) — обходим в последнюю очередь
         products: set[str] = set()  # главные адреса найденных товаров
@@ -235,6 +275,8 @@ class OpencartSiteAdapter(SiteAdapter):
                     duplicates += 1
                     continue
                 products.add(key)
+                if always_available:
+                    product["values"]["available"] = True
                 item = build_item(product["values"], product["params"])
                 if item:
                     items.append(item)
