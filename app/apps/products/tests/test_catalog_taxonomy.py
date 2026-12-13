@@ -161,6 +161,11 @@ def test_vitals_power_names(name, supplier_category, slug):
     [
         ("power", "Блок автоматичного вводу резерву Vitals ATS 10/230 Генератори", "aksesuary-heneratoriv"),
         ("power", "Кабель керування для паралельної роботи генераторів Vitals", "aksesuary-heneratoriv"),
+        ("power", "Літій-залізо-фосфатний Zegor YCB-LFP48-100 5.2 кВт.год", "akumuliatory"),
+        ("power", "Перетворювач напруги Zegor DPR-1000 Автономне енергозабезпечення", "invertory-dbzh"),
+        ("power", "Карбюратор для DMA/DMM (170F) DG-KB170", "aksesuary-heneratoriv"),
+        ("power", "Корпус двигуна 170F (DMA3000/DMM3300) DG-KD01", "aksesuary-heneratoriv"),
+        ("power", "Бензиновий генератор 3.3 кВт Zegor DMM-3300", "heneratory"),
         ("tools", "Затискач маси Vitals L170 300A Зварювальне обладнання", "zvariuvannia"),
         ("tools", "Комплект захисного скла для маски зварника Vitals Master 1.0", "zvariuvannia"),
         ("tools", "Магніт для зварювання Стріла Vitals AMW 11кг", "zvariuvannia"),
