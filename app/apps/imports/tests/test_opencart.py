@@ -172,3 +172,52 @@ def test_numeric_code_of_other_supplier_is_not_same_product(seller):
     assert services.auto_link(second) == 1
     assert second.items.get(sku="KP2787").variant_id == first.items.get(sku="KP2787").variant_id
     assert second.items.get(sku="119305").variant_id is None
+
+
+ZEGOR = """<html><ul class="breadcrumb mb-1"><li class="breadcrumb-item"><a href="/">Головна</a></li>
+<li class="breadcrumb-item"><i class="icon"></i> <a href="/avtonomne/">Автономне енергозабезпечення</a></li>
+<li class="breadcrumb-item active"><span>Зарядна станція 3.6кВт Zegor YC3600</span></li></ul>
+<input type="text" name="search" placeholder="Введіть назву або код товару" class="form-control" />
+<img data-src="https://zegor.ua/image/cache/catalog/menu/drill-74x74.png">
+<h1 class="s-page__title">Зарядна станція 3.6кВт Zegor YC3600</h1>
+<div class="p-2 text-primary">Код товару: YC3600</div>
+<div id="product"><ul class="product-price"><li class="product-price__main mb-1">78 349 грн.</li></ul>
+<input type="hidden" name="product_id" value="1247" /></div>
+<a class="thumb" href="https://zegor.ua/image/cache/catalog/inv/YC3600-1200.jpg" title="Зарядна станція 3.6кВт Zegor YC3600">x</a>
+<div class="mb-3"><p>Портативна станція <strong>LiFePO4</strong></p></div> <div class="row product-info">Доставка</div>
+<div class="tab-pane" id="tab-specification"><table class="table"><tr><td>Ємність</td><td>3225.6 Вт·год</td></tr></table></div>
+</html>"""
+
+
+def test_page_without_schema_markup_is_product():
+    found = parse_product(ZEGOR, "https://zegor.ua/zaryadna-stanciya-yc3600/")
+    values = found["values"]
+    assert values["name"] == "Зарядна станція 3.6кВт Zegor YC3600"
+    assert values["price"] == "78349" and values["sku"] == "YC3600"
+    assert values["category"] == "Автономне енергозабезпечення"
+    assert values["photos"] == ["https://zegor.ua/image/cache/catalog/inv/YC3600-1200.jpg"]  # иконка меню не фото
+    assert found["params"]["Ємність"] == "3225.6 Вт·год"
+    assert values["description"] == "<p>Портативна станція <strong>LiFePO4</strong></p>"
+    assert values["available"] is None
+    # пробелы в цене, в том числе неразрывные, убираются, нули — нет
+    page = ZEGOR.replace("78 349 грн.", "100 500 грн.")
+    assert parse_product(page, "https://zegor.ua/x/")["values"]["price"] == "100500"
+
+
+def test_section_without_buy_button_is_not_product():
+    assert parse_product('<h1>Автономне енергозабезпечення</h1><span class="product-price__main">78 349 грн.</span>', ROOT) is None
+
+
+def test_always_available_option(monkeypatch, seller):
+    root = "https://zegor.example.com/"
+    pages = {root: f'<a href="{root}yc3600/">YC3600</a>', f"{root}yc3600/": ZEGOR.replace(' active"', '"')}
+    source = ImportSource.objects.create(
+        seller=seller, name="Zegor", kind="web", adapter="opencart_site", url=root,
+        options={"delay_seconds": 0, "always_available": "1"},
+    )
+    monkeypatch.setattr(
+        "app.apps.imports.connectors.web.SiteAdapter.get",
+        lambda self, url, **kw: SimpleNamespace(content=pages.get(url, "<html></html>").encode()),
+    )
+    (item,) = get_connector(source).fetch().items
+    assert item.available is True
