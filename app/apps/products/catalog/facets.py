@@ -14,14 +14,14 @@ CACHE_TTL = 10 * 60
 # характеристики, по которым выбирают; порядок — как на странице (первые MAX_ATTRIBUTES из тех, что есть в разделе).
 # Электро: у станций и аккумуляторов главное — мощность и ёмкость (владелец, 14.12). Значения — specs.py
 FILTER_ATTRIBUTES = (
-    "Потужність", "Ємність", "Живлення", "Напруга", "Ємність, А·год", "Тип генератора", "Двигун", "Тип батареї",
+    "Потужність", "Ємність", "Особливості", "Розеток 230 В", "USB-C", "Сонячна панель", "Час зарядки", "Живлення", "Напруга", "Ємність, А·год", "Тип генератора", "Двигун", "Тип батареї",
     "Фази", "Запуск", "Патрон", "Довжина шини",
     "Струм", "Полюси", "Модулів", "Переріз", "Гнізд", "Клавіш",
     "Різьба", "Діаметр", "Довжина", "Кут", "Колір", "Матеріал", "Тип монтажу", "Тип виливу", "Тип керування",
     "Тип ручки", "Тип з'єднання", "Об'єм", "Кількість чаш (шт)", "Кількість виходів",
     "Колір / декор", "Ширина", "Дверей", "Шухляд",
 )  # fmt: skip
-MAX_ATTRIBUTES = 6
+MAX_ATTRIBUTES = 7
 MAX_VALUES = 24
 MIN_SHARE = 0.15  # характеристика есть хотя бы у 15 % товаров — иначе фильтр прячет почти всё
 ALIASES = {"Матеріал виробу": "Матеріал"}
@@ -62,7 +62,7 @@ def clean_value(name: str, value) -> str:
     return text[:1].upper() + text[1:] if text else ""
 
 
-def attribute_values(attributes: dict | None, name: str = "", vertical: str = "") -> dict[str, str]:
+def attribute_values(attributes: dict | None, name: str = "", vertical: str = "") -> dict:
     """Значения фильтров варианта: из названия товара, затем характеристики как есть, затем сведённые (specs.py)."""
     result = specs.from_name(name, vertical) if name else {}
     raw: dict[str, str] = {}
@@ -77,9 +77,15 @@ def attribute_values(attributes: dict | None, name: str = "", vertical: str = ""
     return result
 
 
-def matches(have: dict[str, str], wanted: dict[str, str]) -> bool:
-    """Выбранное значение — точное («3.5 кВт») или диапазон («3–5 кВт»)."""
-    return all(have.get(k) == v or (k in have and specs.bucket(k, have[k]) == v) for k, v in wanted.items())
+def _has(value, wanted: str, name: str) -> bool:
+    if isinstance(value, list):  # «Особливості»: у товара их несколько, подходит любая
+        return wanted in value
+    return value == wanted or specs.bucket(name, value) == wanted
+
+
+def matches(have: dict, wanted: dict[str, str]) -> bool:
+    """Выбранное значение — точное («3.5 кВт»), диапазон («3–5 кВт») или одна из особенностей."""
+    return all(k in have and _has(have[k], v, k) for k, v in wanted.items())
 
 
 def _rows(queryset, slug: str, *extra):
@@ -135,7 +141,9 @@ def _child_tiles(products, category: Category) -> list[dict]:
         tiles[child.pk]["photo"] = child.photo.url if child.photo else None
         owner[child.pk] = child.pk
         owner.update({leaf.pk: child.pk for leaf in child.children.all()})
-    for category_id, photo in products.filter(category_id__in=owner).order_by("-id").values_list("category_id", "photo"):
+    for category_id, photo in (
+        products.filter(category_id__in=owner).order_by("-id").values_list("category_id", "photo")
+    ):
         tile = tiles[owner[category_id]]
         tile["count"] += 1
         tile["photo"] = tile["photo"] or _photo_url(photo)
@@ -178,7 +186,8 @@ def _filters(products, category: Category, kind: str) -> tuple[list[dict], list[
             entry = brands.setdefault(brand.lower(), {"name": brand, "ids": set()})
             entry["ids"].add(pk)
         for attribute, value in (attribute_values(rest[0], name, category.vertical) if rest else {}).items():
-            values.setdefault(attribute, {}).setdefault(value, set()).add(pk)
+            for one in value if isinstance(value, list) else [value]:
+                values.setdefault(attribute, {}).setdefault(one, set()).add(pk)
     attributes = []
     for name in FILTER_ATTRIBUTES:
         found = values.get(name, {})

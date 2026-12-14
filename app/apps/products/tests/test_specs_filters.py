@@ -74,3 +74,58 @@ def test_station_filters_power_and_capacity_ranges():
     got = api.get("/api/products/", {"category": stations.slug, "attr": "Потужність:1–2 кВт"}).json()
     found = {p["name"] for p in (got["results"] if isinstance(got, dict) else got)}
     assert found == {made[2].name, made[3].name, made[4].name}
+
+
+VITALS = {
+    "- номінальна у безперервному режимі": "1800",
+    "- ємність, А·год (Вт·год)": "40 (2048)",
+    "Тип та номінальні параметри вихідних портів змінного струму:": "2 розетки 230 В",
+    "USB-C (вихід)": "100 Вт",
+    "USB-C (вхідний)": "140 Вт",
+    "Вхід від сонячних панелей (MPPT)": "до 500 Вт",
+    "Проєктний час повного заряджання батареї, год": "1.2",
+    "Форма вихідної напруги": "Чиста синусоїда",
+    "Прикурювач": "12 В / 10 А",
+    "Бездротова зарядка": "",
+}
+
+
+def test_station_ports_sockets_and_features():
+    got = specs.station(VITALS)
+    assert got["Потужність"] == "1.8 кВт"
+    assert got["Ємність"] == "2.05 кВт·год"
+    assert got["Розеток 230 В"] == "2"
+    assert got["USB-C"] == "до 100 Вт"  # вход зарядки не считаем
+    assert got["Сонячна панель"] == "до 500 Вт"
+    assert got["Час зарядки"] == "до 1.5 год"
+    assert got["Особливості"] == [
+        "Заряджання від сонячних панелей",
+        "Чиста синусоїда",
+        "Швидка зарядка (до 1.5 год)",
+        "Автомобільний вихід 12 В",
+    ]  # пустое «Бездротова зарядка» — не особенность
+    assert specs.station({"Тип двигуна": "Honda"}) == {}  # не станция — ничего
+
+
+def test_solar_buckets():
+    assert specs.bucket("Сонячна панель", "до 500 Вт") == "200–500 Вт"
+    assert specs.bucket("Сонячна панель", "до 200 Вт") == "до 200 Вт"
+    assert specs.bucket("Сонячна панель", "до 1200 Вт") == "понад 1000 Вт"
+
+
+@pytest.mark.django_db
+def test_station_feature_filter_matches_any_of_list():
+    stations = Category.objects.create(name="Зарядні станції", vertical="power")
+    solar = _add(stations, "Станція A", **VITALS)
+    _add(stations, "Станція B", **{**VITALS, "Вхід від сонячних панелей (MPPT)": "", "Прикурювач": ""})
+    _add(stations, "Станція C", **{**VITALS, "Форма вихідної напруги": "Модифікована"})
+    api = APIClient()
+    data = api.get(f"/api/category/{stations.slug}/facets/").json()
+    by_name = {a["name"]: [v["value"] for v in a["values"]] for a in data["attributes"]}
+    assert "Заряджання від сонячних панелей" in by_name["Особливості"]
+
+    got = api.get(
+        "/api/products/", {"category": stations.slug, "attr": "Особливості:Заряджання від сонячних панелей"}
+    ).json()
+    names = {p["name"] for p in (got["results"] if isinstance(got, dict) else got)}
+    assert names == {solar.name, "Станція C"}
