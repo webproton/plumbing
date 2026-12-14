@@ -7,6 +7,7 @@ import { TEXT } from "~/lib/calc/backupPower.content";
 const CALCULATORS: Record<string, { to: string; title: "hubCard" | "hubHeat" | "hubRad" | "hubPump" | "hubFloor" }> = {
   "zariadni-stantsii": { to: "/calculators/backup-power", title: "hubCard" },
   "invertory-dbzh": { to: "/calculators/backup-power", title: "hubCard" },
+  "kotly-opalennia": { to: "/calculators/heating", title: "hubHeat" },
   kotly: { to: "/calculators/heating", title: "hubHeat" },
   "kotly-gazovi": { to: "/calculators/heating", title: "hubHeat" },
   "kotly-elektrychni": { to: "/calculators/heating", title: "hubHeat" },

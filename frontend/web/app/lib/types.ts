@@ -705,6 +705,10 @@ export interface ManageVariant {
   dimensions_depth: Money | null;
   dimensions_weight: Money | null;
   photo: string | null;
+  specs_text?: string;
+  supplier_qty?: Money | null;
+  supplier_days?: number | null;
+  from_feed?: boolean;
 }
 
 export interface ManageProduct {

@@ -1,7 +1,7 @@
 import { useT } from "~/i18n/react";
 import type { ManageVariant } from "~/lib/types";
 
-import { Field, Input } from "../ui";
+import { Field, Input, Textarea } from "../ui";
 
 /** «5999.0000» → «5999», пусто → "" */
 export function plain(value: string | null | undefined): string {
@@ -117,6 +117,44 @@ export function VariantFields({
         />
         {t("prod.field.visible")}
       </label>
+      <div className="flex flex-wrap items-end gap-3 sm:col-span-3">
+        {variant?.from_feed ? (
+          <p className="text-muted text-sm">{t("prod.field.onOrderFeed")}</p>
+        ) : (
+          <>
+            <label className="flex items-center gap-2 pb-3 text-sm">
+              <input type="hidden" name="on_order_field" value="1" />
+              <input
+                type="checkbox"
+                name="on_order"
+                value="1"
+                defaultChecked={Boolean(variant?.supplier_qty && Number(variant.supplier_qty) > 0)}
+                className="accent-brand-600 size-4"
+              />
+              {t("prod.field.onOrder")}
+            </label>
+            <Field label={t("prod.field.onOrderDays")} error={errors.on_order_days}>
+              {(p) => (
+                <Input
+                  {...p}
+                  name="on_order_days"
+                  type="number"
+                  min="1"
+                  max="90"
+                  inputMode="numeric"
+                  className="w-28"
+                  defaultValue={variant?.supplier_days ?? 3}
+                />
+              )}
+            </Field>
+          </>
+        )}
+      </div>
+      <div className="sm:col-span-3">
+        <Field label={t("prod.field.specs")} hint={t("prod.field.specsHint")} error={errors.specs}>
+          {(p) => <Textarea {...p} name="specs" rows={6} defaultValue={variant?.specs_text ?? ""} />}
+        </Field>
+      </div>
     </div>
   );
 }
@@ -134,5 +172,9 @@ export function variantPayload(form: FormData, withName = true): Record<string, 
     cost_price: num("cost_price"),
     brand_name: v("brand_name"),
     available: form.get("available") === "1",
+    specs: v("specs"),
+    ...(form.get("on_order_field") === "1"
+      ? { on_order: form.get("on_order") === "1", on_order_days: num("on_order_days") }
+      : {}),
   };
 }

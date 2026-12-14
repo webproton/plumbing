@@ -13,7 +13,7 @@ TILES = (
     ("batteries", "category=akumuliatory", ("akumuliatory",), r"^(батарея акумулятор|акумулятор)"),
     ("generators", "category=heneratory", ("heneratory",), r"генератор"),
     ("stations", "category=zariadni-stantsii", ("zariadni-stantsii",), r"станці"),
-    ("boilers", "category=opalennia&search=котел", ("kotly", "kotly-gazovi", "kotly-elektrychni", "kotly-tverdopalyvni"), r"котел"),
+    ("boilers", "category=kotly-opalennia", ("kotly", "kotly-gazovi", "kotly-elektrychni", "kotly-tverdopalyvni"), r"котел"),
     ("radiators", "category=radiatory", ("radiatory",), r"^([а-яіїєґ]+ )?радіатори? "),
     ("plumbing", "category=santekhnika", ("zmishuvachi-kukhnia", "dushovi-systemy", "unitazy-instaliatsii"),
      r"^(змішувач|душова систем|унітаз)"),
