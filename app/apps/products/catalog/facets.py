@@ -7,15 +7,21 @@ from django.core.cache import cache
 from app.apps.storefronts.scope import scope_products
 
 from ..models import Category, Product
+from . import specs
 from .kinds import KINDS, OTHER, kind_of
 
 CACHE_TTL = 10 * 60
-# характеристики, по которым выбирают; порядок — как на странице
+# характеристики, по которым выбирают; порядок — как на странице (первые MAX_ATTRIBUTES из тех, что есть в разделе).
+# Электро: у станций и аккумуляторов главное — мощность и ёмкость (владелец, 14.12). Значения — specs.py
 FILTER_ATTRIBUTES = (
-    "Різьба", "Діаметр", "Колір", "Матеріал", "Тип монтажу", "Тип виливу", "Тип керування", "Тип ручки",
-    "Тип з'єднання", "Потужність", "Об'єм", "Кількість чаш (шт)", "Кількість виходів",
+    "Потужність", "Ємність", "Живлення", "Напруга", "Ємність, А·год", "Тип генератора", "Двигун", "Тип батареї",
+    "Фази", "Запуск", "Патрон", "Довжина шини",
+    "Струм", "Полюси", "Модулів", "Переріз", "Гнізд", "Клавіш",
+    "Різьба", "Діаметр", "Довжина", "Кут", "Колір", "Матеріал", "Тип монтажу", "Тип виливу", "Тип керування",
+    "Тип ручки", "Тип з'єднання", "Об'єм", "Кількість чаш (шт)", "Кількість виходів",
+    "Колір / декор", "Ширина", "Дверей", "Шухляд",
 )  # fmt: skip
-MAX_ATTRIBUTES = 5
+MAX_ATTRIBUTES = 6
 MAX_VALUES = 24
 MIN_SHARE = 0.15  # характеристика есть хотя бы у 15 % товаров — иначе фильтр прячет почти всё
 ALIASES = {"Матеріал виробу": "Матеріал"}
@@ -45,19 +51,35 @@ def brand_regex(name: str) -> str:
 
 def clean_value(name: str, value) -> str:
     text = re.sub(r"\s+", " ", str(value)).strip()
+    if name == "Різьба":
+        text = re.sub(r"^0+\s+", "", text)  # «0 1/2"» → «1/2"»
+        if re.fullmatch(r"0+\s*\"?", text):
+            return ""
+    if name == "Діаметр" and (m := re.fullmatch(r"0*(\d+)(\s*мм)?", text)):
+        text = f"{m.group(1)} мм" if m.group(1) != "0" and int(m.group(1)) else ""
     if name == "Матеріал":
         text = next((label for rx, label in MATERIALS if rx.search(text)), text)
-    return text[:1].upper() + text[1:]
+    return text[:1].upper() + text[1:] if text else ""
 
 
-def attribute_values(attributes: dict | None) -> dict[str, str]:
-    """Характеристики варианта, приведённые к виду фильтра."""
-    result = {}
+def attribute_values(attributes: dict | None, name: str = "", vertical: str = "") -> dict[str, str]:
+    """Значения фильтров варианта: из названия товара, затем характеристики как есть, затем сведённые (specs.py)."""
+    result = specs.from_name(name, vertical) if name else {}
+    raw: dict[str, str] = {}
     for key, value in (attributes or {}).items():
-        name = ALIASES.get(key, key)
-        if name in FILTER_ATTRIBUTES and value not in (None, "") and (name == key or name not in result):
-            result[name] = clean_value(name, value)
+        attribute = ALIASES.get(key, key)
+        if attribute in specs.DERIVED_ONLY or attribute not in FILTER_ATTRIBUTES or value in (None, ""):
+            continue
+        if (attribute == key or attribute not in raw) and (text := clean_value(attribute, value)):
+            raw[attribute] = text
+    result.update(raw)
+    result.update(specs.from_attributes(attributes or {}))
     return result
+
+
+def matches(have: dict[str, str], wanted: dict[str, str]) -> bool:
+    """Выбранное значение — точное («3.5 кВт») или диапазон («3–5 кВт»)."""
+    return all(have.get(k) == v or (k in have and specs.bucket(k, have[k]) == v) for k, v in wanted.items())
 
 
 def _rows(queryset, slug: str, *extra):
@@ -70,11 +92,25 @@ def ids_of_kind(queryset, slug: str, kind: str) -> set[int]:
 
 def ids_with_attributes(queryset, slug: str, wanted: dict[str, str]) -> set[int]:
     """Товары, у которых есть вариант со всеми выбранными характеристиками."""
+    vertical = Category.objects.filter(slug=slug).values_list("vertical", flat=True).first() or ""
     return {
         pk
-        for pk, _name, attributes in _rows(queryset, slug, "variants__attributes")
-        if wanted.items() <= attribute_values(attributes).items()
+        for pk, name, attributes in _rows(queryset, slug, "variants__attributes")
+        if matches(attribute_values(attributes, name, vertical), wanted)
     }
+
+
+def _values_of(name: str, found: dict[str, set]) -> list[tuple[str, set]]:
+    """Много разных чисел — диапазоны; числа — по возрастанию, остальное — по числу товаров."""
+    if name in specs.BUCKETS and len(found) > specs.MAX_EXACT:
+        grouped: dict[str, set] = {}
+        for value, ids in found.items():
+            grouped.setdefault(specs.bucket(name, value) or value, set()).update(ids)
+        return sorted(grouped.items(), key=lambda item: specs.bucket_order(name, item[0]))
+    top = sorted(found.items(), key=lambda item: (-len(item[1]), item[0]))[:MAX_VALUES]
+    if all(specs.amount(name, value) is not None for value, _ids in top):
+        top.sort(key=lambda item: (specs.amount(name, item[0]), item[0]))
+    return top
 
 
 def parse_attributes(values: list[str]) -> dict[str, str]:
@@ -141,14 +177,14 @@ def _filters(products, category: Category, kind: str) -> tuple[list[dict], list[
         if brand := clean_brand(brand or ""):
             entry = brands.setdefault(brand.lower(), {"name": brand, "ids": set()})
             entry["ids"].add(pk)
-        for attribute, value in attribute_values(rest[0] if rest else None).items():
+        for attribute, value in (attribute_values(rest[0], name, category.vertical) if rest else {}).items():
             values.setdefault(attribute, {}).setdefault(value, set()).add(pk)
     attributes = []
     for name in FILTER_ATTRIBUTES:
         found = values.get(name, {})
         if len(found) < 2 or len(set().union(*found.values())) < MIN_SHARE * len(seen):
             continue
-        top = sorted(found.items(), key=lambda item: (-len(item[1]), item[0]))[:MAX_VALUES]
+        top = _values_of(name, found)
         attributes.append({"name": name, "values": [{"value": v, "count": len(ids)} for v, ids in top]})
     brand_list = sorted(brands.values(), key=lambda b: (-len(b["ids"]), b["name"]))
     return (
