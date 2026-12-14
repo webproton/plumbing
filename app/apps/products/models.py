@@ -729,6 +729,12 @@ class ProductVariant(TimeStampedModel):
     original_price = models.DecimalField(
         max_digits=20, decimal_places=4, blank=True, null=True, verbose_name="Оригинальная цена(Старая цена (маркетинг)"
     )
+    # скидка по категории (CategoryDiscount): цена до неё хранится здесь, чтобы снять скидку без потерь
+    promo_percent = models.PositiveSmallIntegerField("Скидка категории, %", default=0)
+    promo_base_price = models.DecimalField("Цена до скидки категории", max_digits=20, decimal_places=4, null=True, blank=True)
+    promo_base_original = models.DecimalField(
+        "Старая цена до скидки категории", max_digits=20, decimal_places=4, null=True, blank=True
+    )
 
     cost_price = models.DecimalField(
         max_digits=10, decimal_places=4, blank=True, null=True, verbose_name="Себестоимость (закупка)"
@@ -825,6 +831,24 @@ class ProductVariant(TimeStampedModel):
 
     def __str__(self):
         return f"{self.product.name} - Variant"
+
+
+class CategoryDiscount(TimeStampedModel):
+    """Скидка продавца на группу товаров: действует на категорию и все её подкатегории.
+    0 % у подкатегории — «без скидки здесь», даже если у родителя она есть."""
+
+    seller = models.ForeignKey(Seller, on_delete=models.CASCADE, related_name="category_discounts")
+    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="discounts")
+    percent = models.PositiveSmallIntegerField("Скидка, %")
+    until = models.DateField("Действует до (включительно)", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Скидка на категорию"
+        verbose_name_plural = "Скидки на категории"
+        constraints = [models.UniqueConstraint(fields=["seller", "category"], name="uniq_category_discount")]
+
+    def __str__(self):
+        return f"{self.category} −{self.percent}%"
 
 
 class Wishlist(TimeStampedModel):

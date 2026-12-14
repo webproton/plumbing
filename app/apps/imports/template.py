@@ -20,6 +20,7 @@ from openpyxl import Workbook
 from openpyxl.comments import Comment
 from openpyxl.styles import Font, PatternFill
 
+from app.apps.products import promo
 from app.apps.products.models import Brand, Category, Product, ProductVariant
 from app.apps.warehouse import stock
 from app.apps.warehouse.models import ProductBarcode, Warehouse
@@ -279,6 +280,7 @@ def plan(rows: list[dict], seller) -> tuple[list[dict], dict]:
 class _Cache:
     def __init__(self):
         self.categories, self.brands = {}, {}
+        self.promos = promo.Resolver()
 
     def category(self, name):
         if not name:
@@ -308,10 +310,12 @@ def _update(variant: ProductVariant, d: dict, cache: _Cache):
     fields = {}
     price = Decimal(d["price"]) if d["price"] else None
     old = Decimal(d["old_price"]) if d["old_price"] else None
-    base = price if price is not None else variant.price
+    base_price, base_old = promo.base_of(variant)  # цена без скидки группы — её и меняет файл
+    base = price if price is not None else base_price
     if base is not None and (price is not None or old is not None):
-        current_old = variant.original_price if variant.discount else None
-        fields.update(discount_fields(Decimal(base).quantize(Decimal("0.01")), old or current_old))
+        fields.update(
+            promo.fields_for(Decimal(base).quantize(Decimal("0.01")), old or base_old, cache.promos.for_variant(variant))
+        )
     if d["cost"] is not None:
         fields["cost_price"] = Decimal(d["cost"])
     if d["barcode"] and d["barcode"] != variant.barcode:
@@ -355,6 +359,7 @@ def _create(d: dict, seller, publish: bool, product, cache: _Cache) -> ProductVa
         **discount_fields(Decimal(d["price"]).quantize(Decimal("0.01")), old),
     )
     variant.save()
+    promo.refresh([variant], cache.promos)
     return variant
 
 

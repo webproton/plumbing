@@ -2,6 +2,7 @@ import { ArrowRight, ShieldCheck, Truck, Wrench } from "lucide-react";
 
 import { CallbackForm } from "~/components/CallbackForm";
 import { ProductCard } from "~/components/ProductCard";
+import { PromoBanner } from "~/components/PromoBanner";
 import { ButtonLink } from "~/components/ui";
 import { makeT } from "~/i18n";
 import { Link, useT } from "~/i18n/react";
@@ -123,6 +124,11 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   const { popular } = loaderData;
   return (
     <div className="space-y-12">
+      {root?.promos && root.promos.length > 0 && (
+        <div className="-mb-6">
+          <PromoBanner promos={root.promos} />
+        </div>
+      )}
       {popular.tiles.length > 0 ? (
         <PopularTiles tiles={popular.tiles} />
       ) : (

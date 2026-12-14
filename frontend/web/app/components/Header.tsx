@@ -7,6 +7,8 @@ import { LANG_LABEL, LANGS, localizePath, stripLang } from "~/i18n";
 import { Link, NavLink, useLang, useLocalPath, useT } from "~/i18n/react";
 import type { Category } from "~/lib/types";
 
+import { promoPercent, type Promo } from "./PromoBanner";
+
 export interface HeaderProps {
   siteName: string;
   /** свой магазин (не витрина клиента): знак «дім із краплею» и подпись под названием */
@@ -16,10 +18,22 @@ export interface HeaderProps {
   categories: Category[];
   /** то, что ищут чаще всего (генераторы, станции, котлы) — первыми в меню телефона */
   quick?: Category[];
+  /** скидки на группы: «−5%» у быстрых ссылок и в списке категорий */
+  promos?: Promo[];
   phone: string | null;
 }
 
-export function Header({ siteName, ownBrand = false, user, cartCount, categories, quick = [], phone }: HeaderProps) {
+export function Header({
+  siteName,
+  ownBrand = false,
+  user,
+  cartCount,
+  categories,
+  quick = [],
+  promos = [],
+  phone,
+}: HeaderProps) {
+  const off = (c: Category) => promoPercent(c.slug, [...categories, ...quick], promos);
   const t = useT();
   const local = useLocalPath();
   const { pathname, search } = useLocation();
@@ -75,6 +89,7 @@ export function Header({ siteName, ownBrand = false, user, cartCount, categories
                       className="rounded-lg bg-brand-50 px-3 py-2 text-sm leading-tight font-semibold text-brand-700 hover:bg-brand-100"
                     >
                       {c.name}
+                      {off(c) > 0 && <span className="ml-1 text-danger">−{off(c)}%</span>}
                     </Link>
                   ))}
                 </div>
@@ -85,6 +100,7 @@ export function Header({ siteName, ownBrand = false, user, cartCount, categories
             {categories.map((c) => (
               <MobileLink key={c.id} to={`/catalog?category=${c.slug}`}>
                 {c.name}
+                {off(c) > 0 && <span className="ml-1 font-semibold text-danger">−{off(c)}%</span>}
               </MobileLink>
             ))}
             <hr className="my-2 border-line" />

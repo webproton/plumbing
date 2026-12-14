@@ -7,6 +7,7 @@ from app.apps.products.manage import (
     ManageProductViewSet,
     ManageVariantViewSet,
 )
+from app.apps.products.promo_views import ManageDiscountsView, PromosView
 from app.apps.products.views import CategoryList, NewProducts, PopularView, ProductListView, WishlistViewSet
 
 app_name = "products"
@@ -30,5 +31,7 @@ router.register(r"manage/brands", ManageBrandsView, basename="manage-brand")
 
 urlpatterns = [
     path("popular/", PopularView.as_view(), name="popular"),
+    path("promos/", PromosView.as_view(), name="promos"),
+    path("manage/discounts/", ManageDiscountsView.as_view(), name="manage-discounts"),
     path("", include(router.urls)),
 ]

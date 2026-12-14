@@ -25,6 +25,7 @@ import { config, originFor } from "./lib/config.server";
 import { apiContext, sessionMiddleware } from "./lib/context.server";
 import { canonicalSearch, robotsFor } from "./lib/seo";
 import { sessionContext } from "./lib/session.server";
+import type { Promo } from "./components/PromoBanner";
 import { brandStyle, navCategories, storefrontTagline, treeOrder } from "./lib/storefront";
 import type { Category, SiteSettings, Storefront } from "./lib/types";
 
@@ -50,12 +51,14 @@ async function safe<T>(promise: Promise<T>, fallback: T): Promise<T> {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const session = context.get(sessionContext);
-  const [cart, categories, settings, current] = await Promise.all([
+  const [cart, categories, settings, current, promos] = await Promise.all([
     safe(getCart(api, session), null),
     // только категории с товарами (на витрине клиента — только его направления)
     safe(api.get<Category[]>("/category/", { query: { nonempty: 1 } }), [] as Category[]),
     safe(api.get<SiteSettings>("/callback/site-settings/"), null),
     safe(api.get<{ storefront: Storefront | null }>("/storefronts/current/"), { storefront: null }),
+    // скидки на группы (кабинет → «Знижки»): полоса над товарами и «−5%» в меню
+    safe(api.get<Promo[]>("/promos/"), [] as Promo[]),
   ]);
   const storefront = current.storefront;
   const lang = langFromRequest(request);
@@ -75,6 +78,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     user: session.get("user") ?? null,
     cartCount: cartCount(cart),
     categories: treeOrder(categories),
+    promos,
     settings,
   };
 }
@@ -140,6 +144,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           cartCount={data?.cartCount ?? 0}
           categories={data?.navCategories ?? []}
           quick={quickCategories(data?.categories ?? [])}
+          promos={data?.promos ?? []}
           phone={data?.settings?.phone ?? null}
         />
         <NavigationProgress />

@@ -25,6 +25,7 @@ from app.apps.warehouse.models import Warehouse
 from app.apps.warehouse.permissions import IsWarehouseStaff, get_active_seller
 from app.core.pagination import StandardPagination
 
+from . import promo
 from .models import Brand, Category, Product, ProductPhoto, ProductVariant
 from .search import cached_vocab, compact_q, match_all, with_suggestion
 from .services import brand_by_name, discount_fields, editable_products
@@ -75,6 +76,9 @@ class VariantSerializer(serializers.ModelSerializer):
     brand_name = serializers.CharField(required=False, allow_blank=True, max_length=255, write_only=True)
     brand = serializers.CharField(source="brand.name", read_only=True, default=None)
     original_price_value = serializers.SerializerMethodField()
+    # цена и «старая цена» без скидки группы — их и редактирует продавец
+    base_price = serializers.SerializerMethodField()
+    promo_percent = serializers.IntegerField(read_only=True)
     available_stock = serializers.DecimalField(max_digits=12, decimal_places=3, read_only=True)
     photo = serializers.SerializerMethodField()
     # характеристики текстом: «Назва: значення» построчно или таблица с сайта производителя
@@ -99,6 +103,7 @@ class VariantSerializer(serializers.ModelSerializer):
             "cost_price", "available", "brand", "brand_name", "description", "stock", "reserved", "available_stock",
             "dimensions_width", "dimensions_height", "dimensions_depth", "dimensions_weight", "photo",
             "attributes", "specs", "specs_text", "on_order", "on_order_days", "supplier_qty", "supplier_days", "from_feed", "stock_qty",
+            "base_price", "promo_percent",
         ]  # fmt: skip
         read_only_fields = ["discount", "stock", "reserved", "attributes", "supplier_qty"]
         extra_kwargs = {
@@ -109,7 +114,12 @@ class VariantSerializer(serializers.ModelSerializer):
         }
 
     def get_original_price_value(self, obj):
-        return str(obj.original_price) if obj.discount and obj.original_price else None
+        old = promo.base_of(obj)[1]
+        return str(old) if old else None
+
+    def get_base_price(self, obj):
+        price = promo.base_of(obj)[0]
+        return str(price) if price is not None else None
 
     def get_photo(self, obj):
         return obj.photo.url if obj.photo else None
@@ -138,13 +148,15 @@ class VariantSerializer(serializers.ModelSerializer):
         )
         if "barcode" in attrs:
             attrs["barcode"] = self._unique("barcode", attrs.get("barcode"))
-        price = attrs.get("price", getattr(self.instance, "price", None))
+        # продавец задаёт цену без скидки группы (promo), её поверх наложит promo.refresh после сохранения
+        base_price, base_old = promo.base_of(self.instance) if self.instance else (None, None)
+        price = attrs.get("price", base_price)
         if "old_price" in attrs or "price" in attrs:
-            current_old = self.instance.original_price if self.instance and self.instance.discount else None
-            old = attrs.pop("old_price", current_old)
+            old = attrs.pop("old_price", base_old)
             if old is not None and price is not None and old <= price:
                 raise ValidationError({"old_price": _("Старая цена должна быть больше цены")})
             attrs.update(discount_fields(Decimal(price).quantize(Decimal("0.01")), old))
+            attrs.update(promo_percent=0, promo_base_price=None, promo_base_original=None)
         if "brand_name" in attrs:
             attrs["brand"] = brand_by_name(attrs.pop("brand_name"))
         if "specs" in attrs:
@@ -162,6 +174,7 @@ class VariantSerializer(serializers.ModelSerializer):
         qty = validated_data.pop("stock_qty", None)
         variant = ProductVariant(**validated_data)
         variant.save()  # save(): код, штрихкод, slug, картинка штрихкода
+        promo.refresh([variant])
         self._set_stock(variant, qty)
         return variant
 
@@ -173,6 +186,7 @@ class VariantSerializer(serializers.ModelSerializer):
         if not instance.code:
             instance.code = instance.generate_unique_code()
         instance.save()
+        promo.refresh([instance])
         self._set_stock(instance, qty)
         return instance
 

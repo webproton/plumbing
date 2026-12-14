@@ -6,11 +6,13 @@ import { Form, useNavigation, useSubmit } from "react-router";
 import { CategoryNav } from "~/components/CategoryNav";
 import { CalcLink } from "~/components/calc/CalcLink";
 import { CategoryTiles } from "~/components/CategoryTiles";
+import { PromoBanner } from "~/components/PromoBanner";
 import { Pagination } from "~/components/Pagination";
 import { ProductCard } from "~/components/ProductCard";
 import { Button, EmptyState, Input, PageTitle, SearchBox, Select, SuggestionNote } from "~/components/ui";
 import { localizePath, makeT } from "~/i18n";
 import { Link, useT } from "~/i18n/react";
+import { openPath } from "~/lib/categories";
 import { apiContext } from "~/lib/context.server";
 import { pluralize } from "~/lib/format";
 import { breadcrumbJsonLd } from "~/lib/seo";
@@ -118,7 +120,8 @@ export function meta({ loaderData, matches }: Route.MetaArgs) {
 
 export default function Catalog({ loaderData }: Route.ComponentProps) {
   const { results, count, page, pages, filters, attrs, facets } = loaderData;
-  const categories = useRootData()?.categories ?? [];
+  const root = useRootData();
+  const categories = root?.categories ?? [];
   const t = useT();
   const submit = useSubmit();
   // на телефоне фильтры свёрнуты: сначала товары
@@ -141,8 +144,21 @@ export default function Catalog({ loaderData }: Route.ComponentProps) {
   const tileHref = (tile: CategoryTile | null) =>
     tile?.type === "category" ? categoryHref(tile.slug) : categoryHref(filters.category, tile?.slug);
 
+  // полоса скидки: в категории — её группа (или группа выше), во всём каталоге — все скидки
+  const promos = root?.promos ?? [];
+  const promoHere = filters.category
+    ? promos.filter((p) => p.slug === filters.category || openPath(categories, filters.category).includes(p.slug))
+    : filters.search
+      ? []
+      : promos;
+
   return (
     <div>
+      {promoHere.length > 0 && (
+        <div className="mb-4">
+          <PromoBanner promos={promoHere} />
+        </div>
+      )}
       <PageTitle subtitle={`${count} ${pluralize(count, t("plural.product"))}`}>
         {filters.search
           ? t("catalog.searchTitle", { query: filters.search })

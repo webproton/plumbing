@@ -324,6 +324,8 @@ CELERY_BEAT_SCHEDULE = {
     "imports-sync-due-sources": {"task": "imports.sync_due_sources", "schedule": 300.0},
     # статусы посылок Новой Почты (полученные заказы переходят в «Доставлен»)
     "delivery-refresh-ttn": {"task": "delivery.refresh_ttn_statuses", "schedule": 2 * 3600.0},
+    # скидки на группы: снять истёкшие («діє до») и подтянуть новые цены — раз в час
+    "products-refresh-promos": {"task": "products.refresh_promos", "schedule": 3600.0},
 }
 
 
