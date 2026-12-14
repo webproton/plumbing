@@ -10,6 +10,7 @@ from .models import (
     Ball,
     Brand,
     Category,
+    CategoryDiscount,
     ColorProduct,
     Manufacturer,
     MaterialProduct,
@@ -230,6 +231,16 @@ admin.site.register(Ball, BallProductAdmin)
 
 admin.site.register(Thread, ThreadAdmin)
 admin.site.register(Category, CategoryAdmin)
+
+
+@admin.register(CategoryDiscount)
+class CategoryDiscountAdmin(admin.ModelAdmin):
+    """Удобнее менять в кабинете: «Знижки». После правки здесь цены пересчитаются в течение часа."""
+
+    list_display = ("category", "percent", "until", "seller")
+    list_filter = ("seller",)
+    search_fields = ("category__name",)
+    autocomplete_fields = ("category",)
 admin.site.register(Brand)
 admin.site.register(Manufacturer, ManufacturerAdmin)
 admin.site.register(TypeOfProduct)

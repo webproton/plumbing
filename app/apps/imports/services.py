@@ -20,6 +20,7 @@ from django.db.models import Count, F, Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
+from app.apps.products import promo
 from app.apps.products.catalog.services import CategoryResolver
 from app.apps.products.models import Brand, Category, Product, ProductVariant
 from app.apps.products.search import cached_vocab, compact_q, match_all, suggest
@@ -271,7 +272,7 @@ def apply_updates(source: ImportSource, items=None) -> dict:
     stats = {"price_changed": 0, "hidden": 0, "shown": 0, "price_from_other": 0}
     qs = items if items is not None else source.items.filter(status=SupplierItem.LINKED, variant__isnull=False)
     allowed = set(editable_variants(source.seller).values_list("id", flat=True))
-    linked = [item for item in qs.select_related("variant") if item.variant and item.variant_id in allowed]
+    linked = [item for item in qs.select_related("variant__product") if item.variant and item.variant_id in allowed]
     variant_ids = {item.variant_id for item in linked}
     main = main_offers(variant_ids)
     stocked = {item.variant_id for item in _linked_offers(variant_ids) if _in_stock(item)}
@@ -280,6 +281,7 @@ def apply_updates(source: ImportSource, items=None) -> dict:
     for flagged in SupplierItem.objects.filter(variant_id__in=variant_ids, hidden_by_sync=True):
         hidden.setdefault(flagged.variant_id, {})[flagged.pk] = flagged
     pricing: dict[int, Pricing] = {}
+    promos = promo.Resolver()
     flags_changed = []
 
     for item in linked:
@@ -290,12 +292,12 @@ def apply_updates(source: ImportSource, items=None) -> dict:
             prices = pricing.setdefault(offer.source_id, Pricing(offer.source))
             sale = prices.sale(offer)
             if sale is not None:
-                fields = discount_fields(sale, prices.old(offer, sale))
-                if (variant.price, variant.original_price, variant.discount) != (
-                    fields["price"],
-                    fields["original_price"],
-                    fields["discount"],
-                ):
+                regular = discount_fields(sale, prices.old(offer, sale))
+                # прайс задаёт цену до скидки; скидка категории (products.promo) — поверх неё
+                fields = promo.changed_fields(
+                    variant, promo.fields_for(regular["price"], regular["original_price"], promos.for_variant(variant))
+                )
+                if fields:
                     updates.update(fields)
                     stats["price_changed"] += 1
                     stats["price_from_other"] += offer.source_id != source.pk
@@ -566,6 +568,7 @@ def publish_items(source: ImportSource, item_ids, *, category: Category | None =
                 **discount_fields(sale, pricing.old(item, sale)),
             )
             variant.save()
+            promo.refresh([variant])  # скидка группы, если на категорию она есть
             item.variant, item.status, item.match_method = variant, SupplierItem.LINKED, "created"
             item.save(update_fields=["variant", "status", "match_method"])
         taken.add(variant.pk)
