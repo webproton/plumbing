@@ -240,7 +240,6 @@ class CategoryDiscountAdmin(admin.ModelAdmin):
     list_display = ("category", "percent", "until", "seller")
     list_filter = ("seller",)
     search_fields = ("category__name",)
-    autocomplete_fields = ("category",)
 admin.site.register(Brand)
 admin.site.register(Manufacturer, ManufacturerAdmin)
 admin.site.register(TypeOfProduct)
