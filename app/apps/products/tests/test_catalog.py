@@ -119,6 +119,7 @@ def test_list_query_count_does_not_grow_with_products(client):
     cat = Category.objects.create(name="Смесители")
     for i in range(3):
         _product(f"P{i}", prices=(100, 200), category=cat)
+    client.get(reverse("products:product-list"))  # прогрев: настройки сайта читаются раз и берутся из кэша
     with CaptureQueriesContext(connection) as small:
         client.get(reverse("products:product-list"))
     for i in range(3, 15):

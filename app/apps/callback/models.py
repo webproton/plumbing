@@ -1,4 +1,7 @@
+from django.core.cache import cache
 from django.db import models
+
+ALWAYS_IN_STOCK_KEY = "site:always-in-stock"
 
 
 # Create your models here.
@@ -54,6 +57,15 @@ class SiteSettings(models.Model):
     opening_hours = models.CharField("Часы работы", max_length=255, blank=True, default="")
     google_business_url = models.URLField("Профиль Google Business (ссылка)", blank=True, default="")
 
+    # Владелец (14.12): остатки на складе ведутся не по всем товарам — пусть покупатель видит «В наявності» на всех
+    # и может заказать. Не хватает своего — строка заказа уходит «под заказ», менеджер заказывает у поставщика.
+    # Скрыть товар совсем — галочка «В наличии» (available) у варианта в кабинете.
+    always_in_stock = models.BooleanField(
+        "Всі товари «В наявності»",
+        default=False,
+        help_text="Включено — на сайте нет «Немає в наявності», заказать можно любой товар (без остатка — под заказ).",
+    )
+
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -66,6 +78,19 @@ class SiteSettings(models.Model):
     @classmethod
     def current(cls):
         return cls.objects.order_by("id").first() or cls()
+
+    @classmethod
+    def all_in_stock(cls) -> bool:
+        """Включено ли «Всі товари в наявності». Спрашивается на каждый товар в выдаче — берём из кэша."""
+        value = cache.get(ALWAYS_IN_STOCK_KEY)
+        if value is None:
+            value = bool(cls.objects.order_by("id").values_list("always_in_stock", flat=True).first())
+            cache.set(ALWAYS_IN_STOCK_KEY, value, 300)
+        return value
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        cache.delete_many([ALWAYS_IN_STOCK_KEY, "home:popular"])  # «Популярні» на главной зависят от наличия
 
     @property
     def has_requisites(self) -> bool:

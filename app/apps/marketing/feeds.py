@@ -19,7 +19,7 @@ from django.conf import settings
 from django.db.models import Prefetch
 from django.utils import timezone
 
-from app.apps.products.models import Product, ProductPhoto, ProductVariant
+from app.apps.products.models import Product, ProductPhoto, ProductVariant, all_in_stock
 from app.apps.storefronts.scope import scope_products
 from app.apps.warehouse.labels import is_ean13
 
@@ -76,6 +76,7 @@ def offers() -> list[Offer]:
     for v in variants:
         counts[v.product_id] = counts.get(v.product_id, 0) + 1
     result = []
+    anything = all_in_stock()
     for v in variants:
         p: Product = v.product
         several = counts[v.product_id] > 1
@@ -87,6 +88,8 @@ def offers() -> list[Offer]:
         pictures += [_absolute(ph.photo.url) for ph in p.photos.all() if ph.photo]
         pictures = list(dict.fromkeys(x for x in pictures if x))[:10]
         stock = max(v.stock - v.reserved, v.supplier_qty or Decimal(0), Decimal(0))
+        if anything and stock <= 0:
+            stock = Decimal(10)  # «Всі товари в наявності»: на сайте «В наявності» — и в фиде так же
         result.append(
             Offer(
                 id=v.pk,
