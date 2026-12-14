@@ -4,7 +4,7 @@ import { Link, useLang } from "~/i18n/react";
 import { TEXT } from "~/lib/calc/backupPower.content";
 
 /** Раздел каталога → калькулятор, который подбирает товары из него */
-const CALCULATORS: Record<string, { to: string; title: "hubCard" | "hubHeat" | "hubRad" | "hubPump" | "hubFloor" }> = {
+const CALCULATORS: Record<string, { to: string; title: "hubCard" | "hubHeat" | "hubRad" | "hubPump" | "hubFloor" | "hubGarden" }> = {
   "zariadni-stantsii": { to: "/calculators/backup-power", title: "hubCard" },
   "invertory-dbzh": { to: "/calculators/backup-power", title: "hubCard" },
   "kotly-opalennia": { to: "/calculators/heating", title: "hubHeat" },
@@ -17,6 +17,10 @@ const CALCULATORS: Record<string, { to: string; title: "hubCard" | "hubHeat" | "
   nasosy: { to: "/calculators/pump", title: "hubPump" },
   "tepla-pidloha": { to: "/calculators/warm-floor", title: "hubFloor" },
   kolektory: { to: "/calculators/warm-floor", title: "hubFloor" },
+  "krapelnyi-polyv": { to: "/calculators/garden", title: "hubGarden" },
+  "shlanhy-dlia-polyvu": { to: "/calculators/garden", title: "hubGarden" },
+  "zroshuvachi-pistolety": { to: "/calculators/garden", title: "hubGarden" },
+  "sad-gorod-polyv": { to: "/calculators/garden", title: "hubGarden" },
 };
 
 export function CalcLink({ category }: { category: string }) {

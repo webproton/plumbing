@@ -100,6 +100,7 @@ BUCKETS = {
         (500, "до 500 Вт·год"), (1000, "500–1000 Вт·год"), (2000, "1–2 кВт·год"), (3000, "2–3 кВт·год"),
         (5000, "3–5 кВт·год"), (10000, "5–10 кВт·год"), (None, "понад 10 кВт·год"),
     ),
+    "Сонячна панель": ((201, "до 200 Вт"), (501, "200–500 Вт"), (1001, "500–1000 Вт"), (None, "понад 1000 Вт")),
 }  # fmt: skip
 _AMOUNT = {"Потужність": _watts, "Ємність": _watt_hours}
 
@@ -112,8 +113,8 @@ def amount(name: str, label: str) -> float | None:
         return int(m.group(1)) + int(m.group(2)) / int(m.group(3))
     if m := re.match(r"\s*(\d)/(\d)", label):
         return int(m.group(1)) / int(m.group(2))
-    if m := re.match(r"\s*" + N, label):
-        return _f(m.group(1))
+    if m := re.match(r"\s*(до\s+)?" + N, label):  # «до 100 Вт» — тоже число, чуть меньше «100 Вт»
+        return _f(m.group(2)) - (0.01 if m.group(1) else 0)
     return None
 
 
@@ -140,6 +141,7 @@ DERIVED_ONLY = frozenset({
     "Ємність", "Живлення", "Напруга", "Ємність, А·год", "Тип генератора", "Двигун", "Тип батареї", "Фази", "Запуск",
     "Патрон", "Довжина шини", "Струм", "Полюси", "Модулів", "Переріз", "Гнізд", "Клавіш", "Довжина", "Кут",
     "Колір / декор", "Ширина", "Дверей", "Шухляд",
+    "Особливості", "Розеток 230 В", "USB-C", "Сонячна панель", "Час зарядки",
 })  # fmt: skip
 
 
@@ -212,6 +214,77 @@ def from_attributes(a: dict) -> dict[str, str]:
         if m := re.search(r"\((\d+)\)", hit[1]):
             cm = int(m.group(1))
             found["Довжина шини"] = f"{cm // 10 if cm > 100 else cm} см"
+    for key, value in station(a).items():
+        found.setdefault(key, value)
+    return found
+
+
+# ---------- зарядные станции: порты, розетки, солнечные панели (владелец, 14.12) ----------
+
+_EMPTY = re.compile(r"^\s*(?:[-–—]|ні|нет|немає|no|0)?\s*$", re.I)
+_WATTS_IN = re.compile(r"(\d+(?:[.,]\d+)?)\s*вт(?![\w·/-]*\s*год)", re.I)
+
+
+def _max_watts(values) -> float | None:
+    found = [_f(m.group(1)) for v in values for m in _WATTS_IN.finditer(str(v))]
+    return max(found) if found else None
+
+
+def _filled(a: dict, rx: str, exclude: str = r"$^"):
+    """Непустые значения характеристик, чьё название подходит под rx («-» поставщики пишут, когда порта нет)."""
+    return [
+        str(v) for k, v in a.items()
+        if re.search(rx, k, re.I) and not re.search(exclude, k, re.I) and v not in (None, "") and not _EMPTY.match(str(v))
+    ]  # fmt: skip
+
+
+def station(a: dict) -> dict:
+    """Характеристики станций Vitals и Zegor: у каждого свои названия портов."""
+    if not any(re.search(r"usb|xt60|dc55|розетк|прикурювач|сонячн|mppt|синусоїд", k, re.I) for k in a):
+        return {}
+    found: dict = {}
+    # мощность и ёмкость в «вложенных» названиях Vitals: «- номінальна у безперервному режимі: 1800»
+    if (hit := _first(a, ("- номінальна у безперервному режимі",))) and (watts := _watts(hit[1], "Вт")):
+        found["Потужність"] = power_label(watts)
+    for key in ("- ємність, А·год (Вт·год)", "Ємність, А·год (Вт·год/мАг)", "Ємність, А·год (Вт·год)"):
+        if (m := re.search(r"\(\s*(\d+(?:[.,]\d+)?)", str(a.get(key) or ""))) and _f(m.group(1)) > 50:
+            found["Ємність"] = energy_label(_f(m.group(1)))
+            break
+    # розетки 230 В: «2 розетки» или «…1000Вт (макс.)*2»
+    sockets = None
+    if hit := _first(a, ("Тип та номінальні параметри вихідних портів змінного струму:",)):
+        if m := re.search(r"(\d+)\s*розет", hit[1]):
+            sockets = int(m.group(1))
+    elif hit := _first(a, ("Вихід змінного струму",)):
+        m = re.search(r"[*×x]\s*(\d)\s*$", hit[1].strip())
+        sockets = int(m.group(1)) if m else 1
+    if sockets:
+        found["Розеток 230 В"] = str(sockets)
+    if usb_c := _max_watts(_filled(a, r"usb-?c|type-?c", r"вхідн|від мережі")):
+        found["USB-C"] = f"до {_g(usb_c)} Вт"
+    solar = _max_watts(_filled(a, r"сонячн|mppt|вхід xt60"))
+    if solar:
+        found["Сонячна панель"] = f"до {_g(solar)} Вт"
+    hours = None
+    if hit := _first(a, ("Проєктний час повного заряджання батареї, год", "Час зарядки")):
+        if m := re.search(r"(\d+(?:[.,]\d+)?)", hit[1]):
+            hours = _f(m.group(1))
+            found["Час зарядки"] = "до 1.5 год" if hours <= 1.5 else ("1.5–3 год" if hours <= 3 else "понад 3 год")
+    features = []
+    if solar:
+        features.append("Заряджання від сонячних панелей")
+    if _filled(a, r"бездротов"):
+        features.append("Бездротова зарядка телефону")
+    if any(re.search(r"чист\w*\s+синус", f"{k} {v}", re.I) for k, v in a.items() if v and not _EMPTY.match(str(v))):
+        features.append("Чиста синусоїда")
+    if hours is not None and hours <= 1.5:
+        features.append("Швидка зарядка (до 1.5 год)")
+    if _filled(a, r"прикурювач"):
+        features.append("Автомобільний вихід 12 В")
+    if any(re.search(r"ups|дбж|безперебійн", f"{k} {v}", re.I) for k, v in a.items()):
+        features.append("Режим ДБЖ (UPS)")
+    if features:
+        found["Особливості"] = features
     return found
 
 
