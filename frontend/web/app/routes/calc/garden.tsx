@@ -5,10 +5,25 @@ import { Answer, CalcBoard, CalcShell, KitList, LeadBox, Tile, Warn } from "~/co
 import { Choice, Slider } from "~/components/calc/Slider";
 import { Link, useLang } from "~/i18n/react";
 import { fill } from "~/lib/calc/backupPower.content";
-import { CAPACITY, calculateGarden, lawnMinutes, parseHose, tubeStep, type GardenInput, type GardenResult } from "~/lib/calc/garden";
-import { CROPS, GARDEN_TEMPLATES, GARDEN_TEXT, SOURCES } from "~/lib/calc/garden.content";
+import {
+  CAPACITY,
+  calculateGarden,
+  defaultStep,
+  dripperLph,
+  FREE_STEP,
+  lawnMinutes,
+  lineOf,
+  LINES,
+  parseHose,
+  pipeMm,
+  type GardenInput,
+  type GardenResult,
+  type LineKind,
+} from "~/lib/calc/garden";
+import { CROPS, GARDEN_TEMPLATES, GARDEN_TEXT, LINE_KINDS, SOURCES } from "~/lib/calc/garden.content";
 import { calcMeta, calcProducts, cheapest, withSpecs } from "~/lib/calc/page";
 import { apiContext } from "~/lib/context.server";
+import type { ProductListItem } from "~/lib/types";
 import type { RootData } from "~/root";
 
 import type { Route } from "./+types/garden";
@@ -17,17 +32,29 @@ const GREEN = "#15803d";
 
 export async function loader({ context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
-  const [drip, hoses, sprinklers] = await Promise.all(
-    ["krapelnyi-polyv", "shlanhy-dlia-polyvu", "zroshuvachi-pistolety"].map((category) => calcProducts(api, { category })),
-  );
-  const named = (rx: RegExp) => (p: { name: string }) => (rx.test(p.name) ? {} : null);
+  const lists = await Promise.all([
+    ...["krapelnyi-polyv", "shlanhy-dlia-polyvu", "zroshuvachi-pistolety"].map((category) => calcProducts(api, { category })),
+    // частина товарів для поливу лежить в інших розділах — шукаємо за назвою
+    ...["емітер", "сліпа", "щілин", "Поліетиленова труба", "заглушка для"].map((search) => calcProducts(api, { search })),
+  ]);
+  const seen = new Set<number>();
+  const all: ProductListItem[] = lists.flat().filter((p) => !seen.has(p.id) && seen.add(p.id));
+  const [drip, hoses, sprinklers] = lists;
+  const named = (rx: RegExp, not?: RegExp) => (p: { name: string }) => (rx.test(p.name) && !not?.test(p.name) ? {} : null);
   return {
-    tubes: withSpecs(drip, (p) => {
-      const step = tubeStep(p.name);
-      return step ? { step } : null;
+    lines: withSpecs(all, (p) => lineOf(p.name)),
+    startTube: withSpecs(all, named(/(стартер|кран стартов).*(трубк)/i, /стрічк/i)),
+    startTape: withSpecs(all, named(/(стартер|кран стартов).*(стрічк)/i)),
+    plugTube: withSpecs(all, named(/заглушка.*трубк/i, /стрічк/i)),
+    plugTape: withSpecs(all, named(/заглушка.*(стрічк|ленты|ленти)/i)),
+    drippers: withSpecs(all, (p) => {
+      const lph = dripperLph(p.name);
+      return lph ? { lph } : null;
     }),
-    starters: withSpecs(drip, (p) => (/трубк/i.test(p.name) && /стартов|мінікран/i.test(p.name) && !/редукц|прохідн/i.test(p.name) ? {} : null)),
-    treeDrippers: withSpecs(drip, named(/крапельниця компенсован/i)),
+    pipes: withSpecs(all, (p) => {
+      const mm = pipeMm(p.name);
+      return mm ? { mm } : null;
+    }),
     hoses: withSpecs(hoses, (p) => parseHose(p.name)),
     rotary: withSpecs(sprinklers, named(/зрошувач оберт/i)),
     impulse: withSpecs(sprinklers, named(/(дощувач|зрошувач|розпилювач) імпульс/i)),
@@ -36,6 +63,7 @@ export async function loader({ context }: Route.LoaderArgs) {
       return m ? { inch: m[1] } : null;
     }),
     guns: withSpecs(sprinklers, named(/пістолет-розпилювач/i)),
+    treeDrippers: withSpecs(drip, named(/крапельниця компенсован/i)),
   };
 }
 
@@ -45,7 +73,7 @@ export function meta({ matches }: Route.MetaArgs) {
 
 const START = GARDEN_TEMPLATES[0];
 
-export default function Garden({ loaderData }: Route.ComponentProps) {
+export default function Garden({ loaderData: d }: Route.ComponentProps) {
   const lang = useLang();
   const tx = GARDEN_TEXT[lang];
   const [templateId, setTemplateId] = useState<string | null>(START.id);
@@ -66,38 +94,59 @@ export default function Garden({ loaderData }: Route.ComponentProps) {
   const free = Object.keys(CROPS).filter((id) => !chosen.includes(id));
   const total = r.dripLitres + r.lawnLitres;
   const short = ok ? fill(tx.need, { l: total, m: r.tubeTotal }) : tx.nothing;
+  const kindName = (k: LineKind) => LINE_KINDS.find((l) => l.value === k)!.label[lang];
+  const inStock = (k: LineKind, step: number) => d.lines.some((l) => l.kind === k && l.step === step);
 
-  // комплект: трубка с нужным шагом (или ближайшим), краны, капельницы, дождеватели, шланг
-  const d = loaderData;
-  const kit = [
-    ...Object.entries(r.tube).map(([step, metres]) => {
-      const tube = cheapest(d.tubes, (t) => t.step === Number(step)) ?? cheapest(d.tubes, (t) => Math.abs(t.step - Number(step)) <= 5);
-      return tube && { label: fill(tx.kitTube, { step: tube.step }), product: tube.product, quantity: metres, unit: tx.metre };
+  // комплект: лінії за типом і кроком, крани й заглушки, крапельниці, магістраль, дощувачі, шланг
+  const missing: string[] = [];
+  const item = (label: string, found: { product: ProductListItem } | undefined, quantity: number, unit: string) => {
+    if (quantity <= 0) return null;
+    if (!found) {
+      missing.push(label);
+      return null;
+    }
+    return { label, product: found.product, quantity, unit };
+  };
+  const any = () => true;
+  const blind = cheapest(d.lines, (l) => l.kind === "pe");
+  const items = [
+    ...Object.entries(r.tube).map(([key, metres]) => {
+      const [kind, step] = key.split(":") as [LineKind, string];
+      return kind === "pe"
+        ? item(tx.kitBlind, blind, metres, tx.metre)
+        : item(fill(tx.kitLine, { kind: kindName(kind), step }), cheapest(d.lines, (l) => l.kind === kind && l.step === Number(step)), metres, tx.metre);
     }),
-    r.lines > 0 && cheapest(d.starters, () => true) && { label: tx.kitStart, product: cheapest(d.starters, () => true)!.product, quantity: r.lines, unit: tx.pcs },
-    r.treeDrippers > 0 && cheapest(d.treeDrippers, () => true) && { label: tx.kitTree, product: cheapest(d.treeDrippers, () => true)!.product, quantity: r.treeDrippers, unit: tx.pcs },
-    r.sprinklers > 0 && cheapest(r.impulse ? d.impulse : d.rotary, () => true) && {
-      label: tx.kitSprinkler, product: cheapest(r.impulse ? d.impulse : d.rotary, () => true)!.product, quantity: r.sprinklers, unit: tx.pcs,
-    },
+    item(tx.kitDripper, cheapest(d.drippers, (p) => p.lph === 5) ?? cheapest(d.drippers, any), r.drippers, tx.pcs),
+    item(tx.kitStart, cheapest(d.startTube, any), r.lines - r.tapeLines, tx.pcs),
+    item(tx.kitStartTape, cheapest(d.startTape, any), r.tapeLines, tx.pcs),
+    item(tx.kitPlug, cheapest(d.plugTube, any), r.lines - r.tapeLines, tx.pcs),
+    item(tx.kitPlugTape, cheapest(d.plugTape, any), r.tapeLines, tx.pcs),
+    item(
+      fill(tx.kitHeader, { d: r.headerMm }),
+      cheapest(d.pipes, (p) => p.mm === r.headerMm) ?? (r.headerMm === 16 ? blind : undefined),
+      r.lines > 1 || r.treeDrippers ? r.header : 0,
+      tx.metre,
+    ),
+    item(tx.kitTree, cheapest(d.treeDrippers, any), r.treeDrippers, tx.pcs),
+    item(tx.kitSprinkler, cheapest(r.impulse ? d.impulse : d.rotary, any), r.sprinklers, tx.pcs),
   ];
-  // шланг: ¾" для дождевателей и длинных, ½" — остальное
+  // шланг: ¾" для дощувачів і довгих, ½" — решта
   const inch = r.sprinklers > 0 || r.hose > 30 ? "3/4" : "1/2";
   const hose = r.hose > 0 ? (cheapest(d.hoses, (h) => h.inch === inch && h.length >= r.hose) ?? cheapest(d.hoses, (h) => h.length >= r.hose)) : undefined;
-  const connector = hose ? cheapest(d.connectors, (c) => c.inch === hose.inch) : undefined;
-  const gun = hose ? cheapest(d.guns, () => true) : undefined;
-  const items = [
-    ...kit,
-    hose && { label: tx.kitHose, product: hose.product, quantity: 1, unit: tx.pcs },
-    connector && { label: tx.kitConnector, product: connector.product, quantity: 2 + r.sprinklers, unit: tx.pcs },
-    gun && { label: tx.kitGun, product: gun.product, quantity: 1, unit: tx.pcs },
-  ].filter((x) => !!x);
-  const missing = Object.keys(r.tube).length > 0 && !items.some((i) => i.label.startsWith(tx.kitTube.split("{")[0]));
+  items.push(
+    item(tx.kitHose, hose, r.hose > 0 ? 1 : 0, tx.pcs),
+    item(tx.kitConnector, hose && cheapest(d.connectors, (c) => c.inch === hose.inch), hose ? 2 + r.sprinklers : 0, tx.pcs),
+    item(tx.kitGun, hose && cheapest(d.guns, any), hose ? 1 : 0, tx.pcs),
+  );
+  const kit = items.filter((x) => !!x);
+  const usedKinds = new Set(r.beds.map((b) => b.kind));
 
   const comment = [
     `${tx.title} (${lang})`,
     `${SOURCES.find((s) => s.value === input.source)?.label[lang]}; ${tx.distance} ${input.distance} м; ${tx.bedLength} ${input.bedLength} м`,
     chosen.map((id) => `${CROPS[id].name[lang]} ${input.areas[id]} ${CROPS[id].unit === "pcs" ? tx.pcs : tx.m2}`).join(", "),
-    `${short}; ${tx.lines} ${r.lines}; ${tx.trees} ${r.treeDrippers}; ${tx.sprinklers} ${r.sprinklers}; ${tx.barrel} ${r.barrel} л`,
+    r.beds.map((b) => `${CROPS[b.id].name[lang]}: ${kindName(b.kind)} ${b.step} см ${b.metres} м`).join("; "),
+    `${short}; ${tx.lines} ${r.lines}; ${tx.trees} ${r.treeDrippers}; ${tx.sprinklers} ${r.sprinklers}`,
   ].join("\n");
 
   return (
@@ -122,10 +171,17 @@ export default function Garden({ loaderData }: Route.ComponentProps) {
               <Choice label={tx.source} value={input.source} onChange={(source) => set({ source })}
                 options={SOURCES.map((s) => ({ value: s.value, label: s.label[lang] }))} />
             </div>
+            <div className="sm:col-span-2">
+              <Choice label={tx.line} value={input.line} onChange={(line) => set({ line, picks: {} })}
+                options={[{ value: "auto" as const, label: tx.lineAuto }, ...LINE_KINDS.map((k) => ({ value: k.value, label: k.label[lang] }))]} />
+              <p className="mt-2 text-xs text-muted">
+                {input.line === "auto" ? tx.lineAutoHint : LINE_KINDS.find((k) => k.value === input.line)!.hint[lang]}
+              </p>
+            </div>
             {input.source !== "barrel" && (
               <Slider label={tx.distance} unit="м" value={input.distance} min={1} max={100} accent={GREEN} onChange={(distance) => set({ distance })} />
             )}
-            <Slider label={tx.bedLength} unit="м" hint={tx.bedHint} value={input.bedLength} min={2} max={50} accent={GREEN} onChange={(bedLength) => set({ bedLength })} />
+            <Slider label={tx.bedLength} unit="м" hint={tx.bedHint} value={input.bedLength} min={2} max={100} accent={GREEN} onChange={(bedLength) => set({ bedLength })} />
             <fieldset className="min-w-0 space-y-3 sm:col-span-2">
               <legend className="text-sm text-muted">{tx.crops}</legend>
               <p className="text-xs text-muted">{tx.cropsHint}</p>
@@ -135,7 +191,7 @@ export default function Garden({ loaderData }: Route.ComponentProps) {
                   <div key={id} className="flex items-end gap-2">
                     <div className="min-w-0 flex-1">
                       <Slider label={`${c.icon} ${c.name[lang]}`} unit={c.unit === "pcs" ? tx.pcs : tx.m2} value={input.areas[id]}
-                        min={c.unit === "pcs" ? 1 : 1} max={c.max} step={c.unit === "pcs" ? 1 : c.max > 300 ? 10 : 1} accent={GREEN}
+                        min={1} max={c.max} step={c.unit === "pcs" ? 1 : c.max > 300 ? 10 : 1} accent={GREEN}
                         onChange={(v) => setArea(id, v)} />
                     </div>
                     <button type="button" onClick={() => setArea(id, 0)} title={tx.less}
@@ -174,16 +230,23 @@ export default function Garden({ loaderData }: Route.ComponentProps) {
               <dl className="grid grid-cols-2 gap-3">
                 {r.lines > 0 && <Tile label={tx.lines} value={fill(tx.linesValue, { n: r.lines })} />}
                 {r.emitters > 0 && <Tile label={tx.emitters} value={fill(tx.emittersValue, { n: r.emitters })} />}
+                {r.drippers > 0 && <Tile label={tx.drippers} value={fill(tx.drippersValue, { n: r.drippers })} />}
                 {r.treeDrippers > 0 && <Tile label={tx.trees} value={fill(tx.treesValue, { n: r.treeDrippers })} />}
                 {r.sprinklers > 0 && <Tile label={tx.sprinklers} value={fill(tx.sprinklersValue, { n: r.sprinklers, kind: r.impulse ? tx.impulse : tx.rotary })} />}
-                {r.header > 0 && <Tile label={tx.header} value={fill(tx.headerValue, { m: r.header })} />}
+                {r.header > 0 && (r.lines > 1 || r.treeDrippers > 0) && <Tile label={tx.header} value={fill(tx.headerMmValue, { m: r.header, d: r.headerMm })} />}
                 {input.source === "barrel" && <Tile label={tx.barrel} value={fill(tx.barrelValue, { l: r.barrel })} />}
                 {r.flow > 0 && <Tile label={tx.flow} value={fill(tx.flowValue, { l: r.flow })} />}
               </dl>
               <div className="space-y-2">
                 {r.zones > 1 && <Warn text={fill(tx.zonesWarn, { cap: CAPACITY[input.source], flow: r.flow })} />}
+                {r.beds.filter((b) => b.tooLong).map((b) => (
+                  <Warn key={b.id} text={fill(tx.tooLongWarn, { crop: CROPS[b.id].name[lang], len: input.bedLength, kind: kindName(b.kind).toLowerCase(), run: LINES[b.kind].run })} />
+                ))}
                 {r.flow > 0 && <Warn text={input.source === "barrel" ? tx.barrelWarn : input.source === "pump" ? tx.pumpWarn : tx.mainsWarn} />}
-                {r.flow > 0 && <Warn text={tx.filterWarn} />}
+                {(usedKinds.has("tape") || usedKinds.has("slot")) && input.source !== "barrel" && <Warn text={tx.tapeWarn} />}
+                {usedKinds.has("slot") && <Warn text={tx.slotWarn} />}
+                {usedKinds.has("pe") && <Warn text={tx.peWarn} />}
+                {r.flow > 0 && !usedKinds.has("slot") && <Warn text={tx.filterWarn} />}
               </div>
             </>
           ) : (
@@ -192,6 +255,68 @@ export default function Garden({ loaderData }: Route.ComponentProps) {
         }
       />
 
+      {r.beds.length > 0 && (
+        <section className="mt-6 rounded-[var(--radius-card)] border border-line bg-white p-5" aria-labelledby="bed-plan">
+          <h2 id="bed-plan" className="font-semibold">
+            {tx.planTitle}
+          </h2>
+          <p className="mb-4 text-sm text-muted">{tx.planText}</p>
+          <ul className="divide-y divide-line">
+            {r.beds.map((b) => {
+              const c = CROPS[b.id];
+              const pick = (kind: LineKind, step: number) => set({ picks: { ...input.picks, [b.id]: { kind, step } } });
+              const best = b.kind === c.best && b.step === c.step;
+              return (
+                <li key={b.id} className="grid gap-3 py-3 sm:grid-cols-[12rem_1fr] sm:items-start">
+                  <div>
+                    <p className="font-medium">
+                      {c.icon} {c.name[lang]}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {fill(tx.planLine, {
+                        rows: b.rows,
+                        len: Math.min(input.bedLength, Math.ceil(b.metres / b.rows)),
+                        m: b.metres,
+                        n: b.emitters,
+                        what: b.kind === "pe" ? tx.whatDrippers : tx.whatEmitters,
+                      })}
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {LINE_KINDS.map((k) => (
+                        <button key={k.value} type="button" aria-pressed={b.kind === k.value} onClick={() => pick(k.value, defaultStep(c, k.value))}
+                          className={`rounded-full border px-3 py-1 text-sm ${b.kind === k.value ? "border-ink bg-ink text-white" : "border-line bg-white hover:border-ink"}`}>
+                          {k.label[lang]}
+                          {k.value === c.best && <span className="ml-1 text-xs opacity-70">· {tx.recommended}</span>}
+                        </button>
+                      ))}
+                    </div>
+                    {LINES[b.kind].steps.length ? (
+                      <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                        <span className="text-muted">{tx.stepLabel}:</span>
+                        {LINES[b.kind].steps.map((s) => (
+                          <button key={s} type="button" aria-pressed={b.step === s} onClick={() => pick(b.kind, s)}
+                            title={inStock(b.kind, s) ? undefined : tx.kitNone}
+                            className={`min-w-11 rounded-md border px-2 py-0.5 tabular-nums ${b.step === s ? "border-green-700 bg-green-700 text-white" : inStock(b.kind, s) ? "border-line bg-white hover:border-ink" : "border-dashed border-line bg-white text-muted hover:border-ink"}`}>
+                            {s} {tx.cm}
+                          </button>
+                        ))}
+                        {best && <span className="text-xs text-green-700">✓ {tx.recommended}</span>}
+                      </div>
+                    ) : (
+                      <div className="max-w-sm">
+                        <Slider label={tx.stepFree} unit={tx.cm} value={b.step} min={FREE_STEP.min} max={FREE_STEP.max} step={5} accent={GREEN}
+                          onChange={(s) => pick("pe", s)} />
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {chosen.length > 0 && (
         <section className="mt-6 rounded-[var(--radius-card)] border border-line bg-white p-5" aria-labelledby="crop-notes">
           <h2 id="crop-notes" className="mb-3 font-semibold">
@@ -214,8 +339,8 @@ export default function Garden({ loaderData }: Route.ComponentProps) {
       {ok && (
         <KitList
           title={tx.kitTitle}
-          text={missing ? tx.kitNone : tx.kitText}
-          items={items}
+          text={missing.length ? fill(tx.missing, { items: missing.join(", ") }) : tx.kitText}
+          items={kit}
           total={tx.kitTotal}
           links={[
             { to: "/catalog?category=krapelnyi-polyv", label: tx.linkDrip },
@@ -241,23 +366,21 @@ const COLORS: Record<string, string> = {
   greens: "#f59e0b", squash: "#d97706", berries: "#7c3aed",
 };
 
-/** Город зверху: джерело, шланг, магістраль уздовж торців грядок, лінії трубки по культурах, дерева й газон */
+/** Город зверху: джерело, шланг, магістраль уздовж торців грядок, лінії по культурах (крок емітерів видно), дерева й газон */
 function PlotScene({ input, r, label }: { input: GardenInput; r: GardenResult; label: string }) {
   const W = 640;
   const H = 340;
   const plotX = 150;
   const plotW = W - plotX - 16;
-  const beds = Object.entries(input.areas).filter(([id, v]) => v > 0 && CROPS[id]?.method === "drip");
   const trees = input.areas.trees ?? 0;
   const lawn = input.areas.lawn ?? 0;
-  // высота полосы культуры — пропорционально числу её линий; деревья и газон — справа внизу
-  const linesOf = (id: string) => Math.max(1, Math.ceil((input.areas[id] ?? 0) / Math.max(1, input.bedLength) / CROPS[id].row));
-  const allLines = beds.reduce((s, [id]) => s + linesOf(id), 0);
+  const allLines = r.beds.reduce((s, b) => s + b.rows, 0);
   const bandTop = 30;
   const bandH = lawn || trees ? 190 : 280;
   const per = allLines ? Math.min(26, bandH / allLines) : 0;
   const headerX = plotX + 18;
-  let y = bandTop;
+  // верх смуги кожної культури: смуги йдуть одна за одною
+  const tops = r.beds.map((_, k) => bandTop + r.beds.slice(0, k).reduce((s, b) => s + b.rows, 0) * per);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img" aria-label={label}>
       <rect width={W} height={H} fill="#f0fdf4" />
@@ -290,25 +413,27 @@ function PlotScene({ input, r, label }: { input: GardenInput; r: GardenResult; l
       <path d={`M90 150 C 120 150, 120 ${bandTop + 10}, ${headerX} ${bandTop + 10}`} stroke="#16a34a" strokeWidth={6} fill="none" />
       {allLines > 0 && <path d={`M${headerX} ${bandTop + 6} V${bandTop + allLines * per}`} stroke="#1e293b" strokeWidth={6} strokeLinecap="round" />}
 
-      {beds.map(([id]) => {
-        const n = linesOf(id);
-        const top = y;
-        y += n * per;
+      {r.beds.map((b, k) => {
+        const n = b.rows;
+        const top = tops[k];
         const shown = Math.min(n, Math.max(1, Math.floor((n * per) / 6)));
+        // крок емітерів на схемі: 10 см — густо, 1 м — рідко
+        const gap = Math.max(4, Math.min(30, b.step / 3));
+        const tape = LINES[b.kind].tape;
         return (
-          <g key={id}>
-            <rect x={headerX + 8} y={top + 1} width={plotW - 44} height={n * per - 2} rx={6} fill={COLORS[id] ?? GREEN} opacity={0.16} />
+          <g key={b.id}>
+            <rect x={headerX + 8} y={top + 1} width={plotW - 44} height={n * per - 2} rx={6} fill={COLORS[b.id] ?? GREEN} opacity={0.16} />
             {Array.from({ length: shown }, (_, k) => {
               const ly = top + ((k + 0.5) * n * per) / shown;
               return (
                 <g key={k}>
-                  <path d={`M${headerX} ${ly} H${plotX + plotW - 30}`} stroke="#1e293b" strokeWidth={2} />
-                  <path d={`M${headerX + 20} ${ly} H${plotX + plotW - 34}`} stroke={COLORS[id] ?? GREEN} strokeWidth={4} strokeDasharray="2 10" strokeLinecap="round" />
+                  <path d={`M${headerX} ${ly} H${plotX + plotW - 30}`} stroke={tape ? "#334155" : "#1e293b"} strokeWidth={tape ? 1.5 : 2.5} />
+                  <path d={`M${headerX + 20} ${ly} H${plotX + plotW - 34}`} stroke={COLORS[b.id] ?? GREEN} strokeWidth={b.kind === "pe" ? 6 : 4} strokeDasharray={`2 ${gap}`} strokeLinecap="round" />
                 </g>
               );
             })}
             <text x={plotX + plotW - 36} y={top + (n * per) / 2 + 6} textAnchor="end" className="text-[16px] font-bold" fill="#1c1917">
-              {CROPS[id].icon} {n}
+              {CROPS[b.id].icon} {n}
             </text>
           </g>
         );
