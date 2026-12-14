@@ -236,6 +236,7 @@ export const importRu: ImportDict = {
   "src.items.allCategories": "Все категории",
   "src.items.onlyMissing": "Пропали из прайса",
   "src.items.onlyAvailable": "Есть у поставщика",
+  "src.items.elsewhere": "Найдено в других вкладках: {n} — показать все",
   "src.items.empty": "Нет позиций",
   "src.items.emptyText": "Запустите синхронизацию, чтобы загрузить товары поставщика.",
   "src.col.supplierPrice": "Поставщик",

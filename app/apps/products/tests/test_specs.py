@@ -102,3 +102,28 @@ def test_on_order_from_feed_is_not_overwritten():
     assert resp.status_code == 200 and resp.json()["from_feed"] is True
     variant.refresh_from_db()
     assert (variant.supplier_qty, variant.supplier_days) == (Decimal("4"), 2)
+
+
+@pytest.mark.django_db
+def test_seller_sets_stock_qty_through_warehouse_journal():
+    from app.apps.warehouse.models import StockMovement, Warehouse
+
+    seller = SellerFactory()
+    client = APIClient()
+    client.force_authenticate(seller.user)
+    variant = ProductVariantFactory(product__seller=seller)
+    url = reverse("products:manage-variant-detail", args=[variant.pk])
+
+    resp = client.patch(url, {"stock_qty": "10"}, format="json")
+    assert resp.status_code == 200, resp.json()
+    assert Decimal(resp.json()["available_stock"]) == 10
+    warehouse = Warehouse.objects.get(seller=seller)
+    assert warehouse.is_default
+    assert StockMovement.objects.filter(variant=variant, movement_type=StockMovement.ADJUSTMENT).count() == 1
+
+    resp = client.patch(url, {"stock_qty": "3"}, format="json")
+    variant.refresh_from_db()
+    assert variant.stock == 3
+    assert StockMovement.objects.filter(variant=variant, movement_type=StockMovement.ADJUSTMENT_OUT).count() == 1
+
+    assert client.patch(url, {"stock_qty": "-1"}, format="json").status_code == 400

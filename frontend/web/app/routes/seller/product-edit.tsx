@@ -226,7 +226,12 @@ export default function ProductEdit({ loaderData, actionData }: Route.ComponentP
       </div>
 
       <Card className="p-5">
-        <h2 className="mb-3 font-semibold">{t("prod.main")}</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">{t("prod.main")}</h2>
+          <a href="#variants" className="text-brand-700 text-sm hover:underline">
+            {t("prod.toVariants")}
+          </a>
+        </div>
         <Form method="post" className="space-y-4">
           <input type="hidden" name="intent" value="product" />
           <div className="grid gap-4 sm:grid-cols-2">
@@ -316,7 +321,7 @@ export default function ProductEdit({ loaderData, actionData }: Route.ComponentP
         </Form>
       </Card>
 
-      <Card className="space-y-4 p-5">
+      <Card id="variants" className="scroll-mt-20 space-y-4 p-5">
         <h2 className="font-semibold">{t("prod.variants.title")}</h2>
         {product.variants.map((v, i) => (
           <VariantCard key={v.id} variant={v} brands={brands} index={i} />

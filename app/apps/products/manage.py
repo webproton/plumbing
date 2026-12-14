@@ -20,6 +20,8 @@ from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
 from app.apps.storefronts.scope import depth
+from app.apps.warehouse import stock as stock_ops
+from app.apps.warehouse.models import Warehouse
 from app.apps.warehouse.permissions import IsWarehouseStaff, get_active_seller
 from app.core.pagination import StandardPagination
 
@@ -85,6 +87,10 @@ class VariantSerializer(serializers.ModelSerializer):
     )
     supplier_days = serializers.IntegerField(read_only=True)
     from_feed = serializers.SerializerMethodField()
+    # «на складі, шт»: сколько всего есть у продавца — разница проводится инвентаризацией на основном складе
+    stock_qty = serializers.DecimalField(
+        max_digits=12, decimal_places=3, required=False, allow_null=True, min_value=Decimal("0"), write_only=True
+    )
 
     class Meta:
         model = ProductVariant
@@ -92,7 +98,7 @@ class VariantSerializer(serializers.ModelSerializer):
             "id", "variant_name", "code", "barcode", "price", "old_price", "original_price_value", "discount",
             "cost_price", "available", "brand", "brand_name", "description", "stock", "reserved", "available_stock",
             "dimensions_width", "dimensions_height", "dimensions_depth", "dimensions_weight", "photo",
-            "attributes", "specs", "specs_text", "on_order", "on_order_days", "supplier_qty", "supplier_days", "from_feed",
+            "attributes", "specs", "specs_text", "on_order", "on_order_days", "supplier_qty", "supplier_days", "from_feed", "stock_qty",
         ]  # fmt: skip
         read_only_fields = ["discount", "stock", "reserved", "attributes", "supplier_qty"]
         extra_kwargs = {
@@ -151,18 +157,50 @@ class VariantSerializer(serializers.ModelSerializer):
                 attrs["supplier_days"] = (days or DEFAULT_ORDER_DAYS) if on_order else None
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
+        qty = validated_data.pop("stock_qty", None)
         variant = ProductVariant(**validated_data)
         variant.save()  # save(): код, штрихкод, slug, картинка штрихкода
+        self._set_stock(variant, qty)
         return variant
 
+    @transaction.atomic
     def update(self, instance, validated_data):
+        qty = validated_data.pop("stock_qty", None)
         for key, value in validated_data.items():
             setattr(instance, key, value)
         if not instance.code:
             instance.code = instance.generate_unique_code()
         instance.save()
+        self._set_stock(instance, qty)
         return instance
+
+    def _set_stock(self, variant, qty):
+        """Привести общий остаток к qty: разницу — инвентаризацией на основном складе продавца."""
+        if qty is None:
+            return
+        variant.refresh_from_db(fields=["stock", "reserved"])
+        diff = qty - variant.stock
+        if diff == 0:
+            return
+        seller = variant.product.seller
+        if seller is None:
+            raise ValidationError({"stock_qty": _("У товара нет продавца — остаток вести негде")})
+        warehouses = Warehouse.objects.filter(seller=seller)
+        warehouse = warehouses.filter(is_default=True).first() or warehouses.order_by("id").first()
+        if warehouse is None:
+            warehouse = Warehouse.objects.create(seller=seller, name="Основний склад", is_default=True)
+        target = stock_ops.get_balance(variant, warehouse) + diff
+        if target < 0:
+            raise ValidationError(
+                {"stock_qty": _("Товар лежит на нескольких складах — поправьте остаток в «Склад» → «Залишки»")}
+            )
+        request = self.context.get("request")
+        stock_ops.adjust(
+            variant, warehouse, target, user=getattr(request, "user", None), comment=_("Кабинет: наличие на складе")
+        )
+        variant.refresh_from_db(fields=["stock", "reserved"])
 
 
 class PhotoSerializer(serializers.ModelSerializer):
