@@ -81,6 +81,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
 export type RootData = Awaited<ReturnType<typeof loader>>;
 
+/** Что ищут чаще всего (зима, отключения света) — первыми в меню телефона; на витрине без этих разделов — пусто */
+const QUICK = ["heneratory", "zariadni-stantsii", "rezervne-zhyvlennia", "kotly-opalennia"];
+
+function quickCategories(categories: Category[]): Category[] {
+  return QUICK.map((slug) => categories.find((c) => c.slug === slug)).filter((c): c is Category => Boolean(c));
+}
+
 export function useRootData() {
   return useRouteLoaderData<typeof loader>("root");
 }
@@ -132,6 +139,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           user={data?.user ?? null}
           cartCount={data?.cartCount ?? 0}
           categories={data?.navCategories ?? []}
+          quick={quickCategories(data?.categories ?? [])}
           phone={data?.settings?.phone ?? null}
         />
         <NavigationProgress />

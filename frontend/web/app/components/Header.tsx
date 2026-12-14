@@ -1,4 +1,6 @@
 import { Heart, Menu, Phone, Search, ShoppingCart, User, Warehouse } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Form, Link as RawLink, useLocation } from "react-router";
 
 import { LANG_LABEL, LANGS, localizePath, stripLang } from "~/i18n";
@@ -12,21 +14,73 @@ export interface HeaderProps {
   user: { email: string; name: string; staff?: boolean } | null;
   cartCount: number;
   categories: Category[];
+  /** то, что ищут чаще всего (генераторы, станции, котлы) — первыми в меню телефона */
+  quick?: Category[];
   phone: string | null;
 }
 
-export function Header({ siteName, ownBrand = false, user, cartCount, categories, phone }: HeaderProps) {
+export function Header({ siteName, ownBrand = false, user, cartCount, categories, quick = [], phone }: HeaderProps) {
   const t = useT();
   const local = useLocalPath();
+  const { pathname, search } = useLocation();
+  const menu = useRef<HTMLDetailsElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  // строка поиска открыта на этой странице; перешли на другую — закрылась сама
+  const here = pathname + search;
+  const [searchAt, setSearchAt] = useState<string | null>(null);
+  const searchOpen = searchAt === here;
+  const closeMenu = () => menu.current?.removeAttribute("open");
+
+  // перешли на другую страницу — меню закрывается само
+  useEffect(() => {
+    closeMenu();
+  }, [here]);
+
+  // нажали мимо меню — закрыть (на телефоне не нужно искать пустое место)
+  useEffect(() => {
+    const outside = (event: PointerEvent) => {
+      if (menu.current?.open && !menu.current.contains(event.target as Node)) closeMenu();
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, []);
+
+  const toggleSearch = () => {
+    // фокус — в том же нажатии, иначе телефон не покажет клавиатуру
+    flushSync(() => setSearchAt(searchOpen ? null : here));
+    if (!searchOpen) searchInput.current?.focus();
+  };
+
   const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? "text-brand-600" : "hover:text-brand-600");
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/90 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:gap-6">
-        <details className="relative lg:hidden">
+        <details ref={menu} className="relative lg:hidden">
           <summary className="grid size-10 cursor-pointer list-none place-items-center rounded-xl hover:bg-brand-50" aria-label={t("nav.menu")}>
             <Menu className="size-5" />
           </summary>
-          <nav className="absolute top-12 left-0 w-64 rounded-xl border border-line bg-white p-2 shadow-xl">
+          <nav
+            className="absolute top-12 left-0 max-h-[calc(100dvh-5rem)] w-72 overflow-y-auto rounded-xl border border-line bg-white p-2 shadow-xl"
+            onClick={(event) => {
+              if ((event.target as HTMLElement).closest("a")) closeMenu();
+            }}
+          >
+            {quick.length > 0 && (
+              <>
+                <div className="grid grid-cols-2 gap-1.5 p-1">
+                  {quick.map((c) => (
+                    <Link
+                      key={c.id}
+                      to={`/catalog?category=${c.slug}`}
+                      className="rounded-lg bg-brand-50 px-3 py-2 text-sm leading-tight font-semibold text-brand-700 hover:bg-brand-100"
+                    >
+                      {c.name}
+                    </Link>
+                  ))}
+                </div>
+                <hr className="my-2 border-line" />
+              </>
+            )}
             <MobileLink to="/catalog">{t("nav.allCatalog")}</MobileLink>
             {categories.map((c) => (
               <MobileLink key={c.id} to={`/catalog?category=${c.slug}`}>
@@ -92,9 +146,16 @@ export function Header({ siteName, ownBrand = false, user, cartCount, categories
               <span className="hidden xl:inline">{phone}</span>
             </a>
           )}
-          <IconLink to="/catalog" label={t("nav.search")} className="sm:hidden">
+          <button
+            type="button"
+            onClick={toggleSearch}
+            aria-label={t("nav.search")}
+            aria-expanded={searchOpen}
+            title={t("nav.search")}
+            className="relative grid size-9 place-items-center rounded-xl hover:bg-brand-50 aria-expanded:bg-brand-50 sm:hidden"
+          >
             <Search className="size-5" />
-          </IconLink>
+          </button>
           {user?.staff && (
             <IconLink to="/seller" label={t("wh.title")}>
               <Warehouse className="size-5" />
@@ -119,6 +180,26 @@ export function Header({ siteName, ownBrand = false, user, cartCount, categories
           <LanguageSwitcher className="hidden sm:flex" />
         </div>
       </div>
+      {/* поиск на телефоне — строкой под шапкой, сразу с клавиатурой */}
+      <Form
+        method="get"
+        action={local("/catalog")}
+        role="search"
+        className={`border-t border-line px-4 py-2 sm:hidden ${searchOpen ? "block" : "hidden"}`}
+      >
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
+          <input
+            ref={searchInput}
+            name="search"
+            type="search"
+            enterKeyHint="search"
+            placeholder={t("nav.searchPlaceholder")}
+            aria-label={t("nav.searchLabel")}
+            className="h-11 w-full rounded-xl border border-line bg-surface pr-3 pl-9 text-base focus:border-brand-500 focus:outline-none"
+          />
+        </div>
+      </Form>
     </header>
   );
 }

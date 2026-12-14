@@ -31,6 +31,9 @@ def test_slugs_are_unique_across_verticals():
         ("Фільтр сітчастий 3/4\"", "armatura-radiatoriv"),
         ("Радіатор сталевий 22 тип 500x1000", "radiatory"),
         ("Котел газовий двоконтурний 24 кВт", "kotly-gazovi"),
+        ("Газовий котел BIASI RINNOVA COND 24кВт 24S", "kotly-gazovi"),
+        ("Електричний котел Tatra-line Base 7kW TL-F07", "kotly-elektrychni"),
+        ("Котел твердопаливний 18 кВт", "kotly-tverdopalyvni"),
         ("Бойлер непрямого нагріву 200 л", "boilery-nepriamoho-nahrivu"),
         ("Бойлер електричний 80 л", "boilery"),
         ("Насос циркуляційний для котла 25-60", "nasosy"),
@@ -206,3 +209,12 @@ def test_power_tree_and_attributes():
     assert leaves["heneratory"].parent.parent.slug == "elektryka-i-zhyvlennia"
     assert leaves["elektryka-inshe"].name == "Електрика і резервне живлення: інше"
     assert extract("Генератор бензиновий 3,5 кВт", "power")["Потужність"] == "3.5 кВт"
+
+
+def test_boilers_are_own_section():
+    """«Котли» на главной ведут в раздел с газовыми/электрическими/твердотопливными, а не в общее «Опалення»."""
+    sections = {leaf.slug: section.slug for section, leaf in VERTICALS["plumbing"].leaves}
+    assert {sections[s] for s in ("kotly-gazovi", "kotly-elektrychni", "kotly-tverdopalyvni", "kotly")} == {
+        "kotly-opalennia"
+    }
+    assert sections["radiatory"] == "opalennia"

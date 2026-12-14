@@ -26,6 +26,7 @@ from app.core.pagination import StandardPagination
 from .models import Brand, Category, Product, ProductPhoto, ProductVariant
 from .search import cached_vocab, compact_q, match_all, with_suggestion
 from .services import brand_by_name, discount_fields, editable_products
+from .specs import parse_specs, specs_text
 
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
 PHOTO_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
@@ -61,6 +62,10 @@ class CanEditProduct(IsWarehouseStaff):
 # ---------------------------------------------------------------------------
 
 
+ON_ORDER_QTY = Decimal("999")  # как UNKNOWN_QTY в imports: у поставщика «есть», а сколько — не знаем
+DEFAULT_ORDER_DAYS = 3
+
+
 class VariantSerializer(serializers.ModelSerializer):
     old_price = serializers.DecimalField(
         max_digits=12, decimal_places=2, required=False, allow_null=True, write_only=True
@@ -70,6 +75,16 @@ class VariantSerializer(serializers.ModelSerializer):
     original_price_value = serializers.SerializerMethodField()
     available_stock = serializers.DecimalField(max_digits=12, decimal_places=3, read_only=True)
     photo = serializers.SerializerMethodField()
+    # характеристики текстом: «Назва: значення» построчно или таблица с сайта производителя
+    specs = serializers.CharField(required=False, allow_blank=True, max_length=20000, write_only=True)
+    specs_text = serializers.SerializerMethodField()
+    # «под заказ» без фида: есть у поставщика, привезём за N дней
+    on_order = serializers.BooleanField(required=False, write_only=True)
+    on_order_days = serializers.IntegerField(
+        required=False, allow_null=True, min_value=1, max_value=90, write_only=True
+    )
+    supplier_days = serializers.IntegerField(read_only=True)
+    from_feed = serializers.SerializerMethodField()
 
     class Meta:
         model = ProductVariant
@@ -77,8 +92,9 @@ class VariantSerializer(serializers.ModelSerializer):
             "id", "variant_name", "code", "barcode", "price", "old_price", "original_price_value", "discount",
             "cost_price", "available", "brand", "brand_name", "description", "stock", "reserved", "available_stock",
             "dimensions_width", "dimensions_height", "dimensions_depth", "dimensions_weight", "photo",
+            "attributes", "specs", "specs_text", "on_order", "on_order_days", "supplier_qty", "supplier_days", "from_feed",
         ]  # fmt: skip
-        read_only_fields = ["discount", "stock", "reserved"]
+        read_only_fields = ["discount", "stock", "reserved", "attributes", "supplier_qty"]
         extra_kwargs = {
             "price": {"required": True, "allow_null": False, "min_value": Decimal("0.01")},
             "code": {"required": False, "allow_null": True, "allow_blank": True, "validators": []},
@@ -91,6 +107,13 @@ class VariantSerializer(serializers.ModelSerializer):
 
     def get_photo(self, obj):
         return obj.photo.url if obj.photo else None
+
+    def get_specs_text(self, obj):
+        return specs_text(obj.attributes)
+
+    def get_from_feed(self, obj):
+        """Связан с прайсом поставщика — «под заказ» считает синхронизация, ручная галочка не нужна."""
+        return obj.pk is not None and obj.supplier_items.exists()
 
     def _unique(self, field, value):
         if not value:
@@ -118,6 +141,14 @@ class VariantSerializer(serializers.ModelSerializer):
             attrs.update(discount_fields(Decimal(price).quantize(Decimal("0.01")), old))
         if "brand_name" in attrs:
             attrs["brand"] = brand_by_name(attrs.pop("brand_name"))
+        if "specs" in attrs:
+            attrs["attributes"] = parse_specs(attrs.pop("specs"))
+        days = attrs.pop("on_order_days", None)
+        if "on_order" in attrs:
+            on_order = attrs.pop("on_order")
+            if not (self.instance and self.get_from_feed(self.instance)):
+                attrs["supplier_qty"] = ON_ORDER_QTY if on_order else None
+                attrs["supplier_days"] = (days or DEFAULT_ORDER_DAYS) if on_order else None
         return attrs
 
     def create(self, validated_data):
