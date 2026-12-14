@@ -83,8 +83,19 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
         ? api.get<SupplierItemDetail>(`${base}/items/${itemId}/`).catch(() => null)
         : Promise.resolve(null),
     ]);
+    // в этой вкладке пусто, а поиск что-то находит в других (напр. товар уже связан) — подскажем
+    const elsewhere =
+      items.count === 0 && tab !== "all" && q.get("q")
+        ? await api
+            .get<Paginated<SupplierItemRow>>(`${base}/items/`, {
+              query: { q: q.get("q") || undefined, category: q.get("category") || undefined },
+            })
+            .then((r) => r.count)
+            .catch(() => 0)
+        : 0;
     return {
       card,
+      elsewhere,
       source,
       items,
       supplierCategories,
@@ -633,7 +644,13 @@ export default function SourcePage({ loaderData, actionData }: Route.ComponentPr
 
       {items.results.length === 0 ? (
         <EmptyState icon={RotateCcw} title={t("src.items.empty")}>
-          {c?.total ? null : t("src.items.emptyText")}
+          {loaderData.elsewhere > 0 ? (
+            <Link to={tabHref("all")} className="text-brand-700 hover:underline">
+              {t("src.items.elsewhere", { n: loaderData.elsewhere })}
+            </Link>
+          ) : c?.total ? null : (
+            t("src.items.emptyText")
+          )}
         </EmptyState>
       ) : (
         <ItemsTable

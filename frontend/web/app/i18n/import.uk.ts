@@ -237,6 +237,7 @@ export const importUk = {
   "src.items.allCategories": "Усі категорії",
   "src.items.onlyMissing": "Зникли з прайсу",
   "src.items.onlyAvailable": "Є в постачальника",
+  "src.items.elsewhere": "Знайдено в інших вкладках: {n} — показати всі",
   "src.items.empty": "Немає позицій",
   "src.items.emptyText": "Запустіть синхронізацію, щоб завантажити товари постачальника.",
   "src.col.supplierPrice": "Постачальник",

@@ -86,6 +86,8 @@ class ProductVariantAdmin(admin.ModelAdmin):
 
     # Остатки меняются только складскими операциями (журнал движений), не руками.
     readonly_fields = ["stock", "reserved"]
+    # «Количество единиц» (entity) — старое поле, на наличие не влияет и только путает
+    exclude = ["entity"]
     autocomplete_fields = ["product"]
     list_editable = ("color",)
     list_display = [
@@ -98,6 +100,7 @@ class ProductVariantAdmin(admin.ModelAdmin):
         "discount",
         "price",
         "original_price",
+        "availability",
     ]
     search_fields = [
         "code",
@@ -124,6 +127,17 @@ class ProductVariantAdmin(admin.ModelAdmin):
 
     photo_preview.short_description = "Фото"
     photo_preview.allow_tags = True
+
+    @admin.display(description="Наличие на сайте")
+    def availability(self, obj):
+        """Как видит покупатель: свой склад или «под заказ» у поставщика. Менять — в кабинете продавца."""
+        if not obj.available:
+            return "скрыт"
+        if obj.available_stock > 0:
+            return f"в наличии: {obj.available_stock.normalize():f} шт"
+        if obj.supplier_qty:
+            return "под заказ"
+        return "нет в наличии"
 
     class Media:
         js = ("js/pipette.js",)  # подключаем свой скрипт
