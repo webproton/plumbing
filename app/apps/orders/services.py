@@ -18,7 +18,7 @@ from django.utils.translation import gettext as _
 from rest_framework.exceptions import ValidationError
 
 from app.apps.imports.services import order_suppliers
-from app.apps.products.models import ProductVariant
+from app.apps.products.models import ProductVariant, all_in_stock
 from app.apps.warehouse import stock
 from app.apps.warehouse.permissions import get_active_seller
 from app.core.tasks import enqueue
@@ -50,10 +50,11 @@ def _split_on_order(lines) -> set[int]:
     """Варианты, которые уйдут «под заказ»: своего не хватает на всю строку, а у поставщика хватает."""
     ids = sorted({variant.pk for _ci, variant in lines})
     locked = {v.pk: v for v in ProductVariant.objects.select_for_update().filter(pk__in=ids).order_by("pk")}
+    anything = all_in_stock()  # «Всі товари в наявності»: своего не хватает — под заказ, даже без остатка поставщика
     on_order = set()
     for ci, variant in lines:
         v = locked[variant.pk]
-        if v.available_stock < ci.quantity and v.supplier_qty and v.supplier_qty >= ci.quantity:
+        if v.available_stock < ci.quantity and (anything or (v.supplier_qty and v.supplier_qty >= ci.quantity)):
             on_order.add(v.pk)
     return on_order
 

@@ -283,7 +283,7 @@ class ProductVariantSerializer(serializers.ModelSerializer):
         ]
 
     def get_in_stock(self, obj):
-        return obj.available_stock > 0
+        return obj.shows_in_stock
 
     def get_on_order(self, obj):
         return bool(obj.supplier_qty)

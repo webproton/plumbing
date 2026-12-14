@@ -20,6 +20,16 @@ from app.apps.sellers.models import Seller
 User = get_user_model()
 
 
+
+# Сколько штук можно положить в корзину, когда включено «Всі товари в наявності» (свой остаток не ведётся)
+ALWAYS_QTY = Decimal("999")
+
+
+def all_in_stock() -> bool:
+    from app.apps.callback.models import SiteSettings
+
+    return SiteSettings.all_in_stock()
+
 class BedType(models.Model):
     name = models.CharField(max_length=255, verbose_name="Тип кровати")
 
@@ -787,8 +797,15 @@ class ProductVariant(TimeStampedModel):
 
     @property
     def orderable_qty(self):
-        """Сколько можно заказать: со своего склада или, если больше, «под заказ» у поставщика."""
-        return max(self.available_stock, self.supplier_qty or Decimal("0"))
+        """Сколько можно заказать: со своего склада или, если больше, «под заказ» у поставщика.
+        Включено «Всі товари в наявності» — без ограничения (ALWAYS_QTY), недостающее уйдёт под заказ."""
+        qty = max(self.available_stock, self.supplier_qty or Decimal("0"))
+        return max(qty, ALWAYS_QTY) if all_in_stock() else qty
+
+    @property
+    def shows_in_stock(self) -> bool:
+        """Покупатель видит «В наявності»: есть свой остаток или включено «Всі товари в наявності»."""
+        return self.available_stock > 0 or all_in_stock()
 
     def generate_unique_code(self):
         prefix = "P"

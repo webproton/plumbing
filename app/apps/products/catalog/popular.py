@@ -2,6 +2,8 @@
 
 from django.db.models import F, Q
 
+from app.apps.products.models import all_in_stock
+
 KEY, TTL = "home:popular", 600
 PER_TILE = 2
 IN_ROW = 6
@@ -22,7 +24,9 @@ TILES = (
 
 def popular(products):
     """→ (плитки, товары). Только с фото и то, что можно купить сейчас; дешёвое и самое дорогое не берём."""
-    buyable = Q(variants__available=True) & (Q(variants__stock__gt=F("variants__reserved")) | Q(variants__supplier_qty__gt=0))
+    buyable = Q(variants__available=True)
+    if not all_in_stock():
+        buyable &= Q(variants__stock__gt=F("variants__reserved")) | Q(variants__supplier_qty__gt=0)
     tiles, rows = [], {}
     for key, query, slugs, name in TILES:
         found = products.filter(buyable, category__slug__in=slugs, name__iregex=name).exclude(photo="").exclude(photo=None)
