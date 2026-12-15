@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Api, ApiError, toFieldErrors } from "~/lib/api.server";
+import { config } from "~/lib/config.server";
 import { sessionStorage } from "~/lib/session.server";
 
 function json(status: number, body: unknown) {
@@ -38,6 +39,19 @@ describe("Api", () => {
     expect(String(url)).toMatch(/\/api\/products\/\?page=2$/);
     expect(init.headers.Authorization).toBe("Bearer A1");
     expect(init.headers["X-Real-IP"]).toBe("203.0.113.7");
+  });
+
+  it("фото с внутренним адресом сервера отдаёт как /media/… — иначе в браузере не открываются", async () => {
+    const body = {
+      photo: "/media/products/a-1.jpg",
+      photos: [{ photo: `${config.apiUrl}/media/products_new/a-2.jpg` }, { photo: "https://cdn.supplier.ua/media/a-3.jpg" }],
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(200, body)));
+    const { api } = await makeApi();
+    await expect(api.get("/products/a/")).resolves.toEqual({
+      photo: "/media/products/a-1.jpg",
+      photos: [{ photo: "/media/products_new/a-2.jpg" }, { photo: "https://cdn.supplier.ua/media/a-3.jpg" }],
+    });
   });
 
   it("refreshes expired access token once and stores the new one", async () => {
