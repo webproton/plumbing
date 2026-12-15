@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 MAX_PHOTOS = 6
 MAX_SIDE = 1600
 JPEG_QUALITY = 82
+SAME_PHOTO_BITS = 10  # из 256: у одной и той же картинки расходится 0–4, у разных ракурсов — от 16
 MIN_FREE_BYTES = 3 * 1024**3  # меньше 3 ГБ свободно — фото не качаем
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
 EXTENSIONS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp", "GIF": "gif"}
@@ -95,8 +96,63 @@ def download_product_photos(variant_id: int, urls: list[str]) -> int:
             product.photo.save(name, ContentFile(small), save=False)
             Product.objects.filter(pk=product.pk).update(photo=product.photo.name)
         else:
-            ProductPhoto.objects.create(
-                product=product, product_var=variant, photo=ContentFile(small, name=name)
-            )
+            ProductPhoto.objects.create(product=product, product_var=variant, photo=ContentFile(small, name=name))
         saved += 1
+    return saved
+
+
+def _fingerprint(content: bytes) -> int | None:
+    """Отпечаток картинки 16×16 (перепады яркости): одинаковые фото узнаются и после сжатия, и в другом размере."""
+    try:
+        with Image.open(BytesIO(content)) as img:
+            small = img.convert("L").resize((17, 16), Image.Resampling.LANCZOS)
+    except Exception:  # noqa: BLE001 — битый файл
+        return None
+    px = small.tobytes()
+    return sum((px[y * 17 + x] > px[y * 17 + x + 1]) << (y * 16 + x) for y in range(16) for x in range(16))
+
+
+def _same(a: int, b: int) -> bool:
+    return (a ^ b).bit_count() <= SAME_PHOTO_BITS
+
+
+def _read(field) -> bytes:
+    try:
+        with field.open("rb") as file:
+            return file.read()
+    except OSError:
+        return b""
+
+
+def top_up_product_photos(product: Product, urls: list[str], variant: ProductVariant | None = None) -> int:
+    """Докачивает недостающие фото поставщика к уже имеющимся (до MAX_PHOTOS на товар). Своё не трогает,
+    одинаковые картинки не добавляет. Главного фото нет — первое скачанное становится главным."""
+    extra = list(product.photos.all())
+    have = len(extra) + bool(product.photo)
+    urls = list(dict.fromkeys(urls))[:MAX_PHOTOS]
+    if have >= len(urls) or disk_full():
+        return 0
+    if product.photo and not extra:
+        urls = urls[1:]  # главное фото товара — первое у поставщика, второй раз не скачиваем
+    known = [
+        f for f in (_fingerprint(_read(p)) for p in [product.photo, *(e.photo for e in extra)] if p) if f is not None
+    ]
+    saved = 0
+    for url in urls:
+        if have + saved >= MAX_PHOTOS:
+            break
+        result = _fetch_photo(url)
+        if result is None or _image(result.content) is None or (small := shrink(result.content)) is None:
+            continue
+        mark = _fingerprint(small)
+        if mark is None or any(_same(mark, other) for other in known):
+            continue
+        known.append(mark)
+        saved += 1
+        name = f"{product.slug or product.pk}-{have + saved}.jpg"
+        if not product.photo:
+            product.photo.save(name, ContentFile(small), save=False)
+            Product.objects.filter(pk=product.pk).update(photo=product.photo.name)
+        else:
+            ProductPhoto.objects.create(product=product, product_var=variant, photo=ContentFile(small, name=name))
     return saved
