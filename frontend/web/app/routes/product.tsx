@@ -126,7 +126,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
       </nav>
 
       <div className="grid gap-8 lg:grid-cols-2">
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <div className="grid aspect-square place-items-center overflow-hidden rounded-3xl border border-line bg-white">
             {images[active] ? (
               <img src={thumb(images[active], 800)} alt={product.name} className="size-full object-contain p-6" />
@@ -152,7 +152,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
           )}
         </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <div className="space-y-2">
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{product.name}</h1>
             {variant?.code && <p className="text-sm text-muted">{t("product.sku", { sku: variant.code })}</p>}
@@ -164,7 +164,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
               <div className="flex items-center gap-2">
                 {availability === "in_stock" ? (
                   <Badge tone="success">
-                    <PackageCheck className="mr-1 size-3.5" aria-hidden /> {t("product.inStockQty", { qty: formatQty(available) })}
+                    <PackageCheck className="mr-1 size-3.5" aria-hidden /> {available > 0 ? t("product.inStockQty", { qty: formatQty(available) }) : t("product.inStock")}
                   </Badge>
                 ) : availability === "on_order" ? (
                   <Badge tone="success">

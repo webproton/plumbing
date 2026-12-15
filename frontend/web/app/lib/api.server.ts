@@ -49,6 +49,14 @@ export function toFieldErrors(body: unknown, fallback = "Не вдалося в�
   return Object.keys(errors).length ? errors : { form: fallback };
 }
 
+/**
+ * Часть фото (дополнительные фото товара, категории) Django отдаёт полным адресом — с тем хостом, куда пришёл запрос.
+ * Витрина ходит к нему по внутренней сети (http://app:8000), и в браузере такие фото не открываются — оставляем /media/….
+ */
+export function publicMedia(text: string): string {
+  return text.replaceAll(`${config.apiUrl}/media/`, "/media/");
+}
+
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 interface RequestOptions {
@@ -129,7 +137,7 @@ export class Api {
     }
     if (response.status === 204) return undefined as T;
 
-    const text = await response.text();
+    const text = publicMedia(await response.text());
     let body: unknown = text;
     try {
       body = text ? JSON.parse(text) : null;
