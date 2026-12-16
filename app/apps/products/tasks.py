@@ -7,7 +7,7 @@ from django.core.cache import cache
 from django.db.models import Q
 
 from . import promo
-from .models import CategoryDiscount, ProductVariant
+from .models import CategoryDiscount, ProductReview, ProductVariant
 
 logger = logging.getLogger(__name__)
 
@@ -29,3 +29,24 @@ def refresh_promos_task(seller_id: int | None = None) -> int:
         cache.delete(POPULAR_KEY)
         logger.info("Скидки групп: пересчитано %s вариантов", changed)
     return changed
+
+
+@shared_task(name="products.notify_review")
+def notify_review_task(review_id: int) -> bool:
+    """Новый отзыв → менеджерам в Telegram со ссылкой на подтверждение."""
+    from django.conf import settings
+
+    from app.core import telegram
+
+    review = ProductReview.objects.select_related("product").filter(pk=review_id).first()
+    if review is None or not telegram.manager_chat_ids():
+        return False
+    e = telegram.esc
+    text = (
+        f"⭐ <b>Новый отзыв: {'★' * review.rating}{'☆' * (5 - review.rating)}</b>\n\n"
+        f"Товар: {e(review.product.name)}\n"
+        f"Имя: {e(review.name)}{' (покупал у нас)' if review.bought else ''}\n\n"
+        f"{e(review.text)}\n\n"
+        f"На сайте появится после подтверждения: {settings.FRONTEND_URL.rstrip('/')}/seller/reviews"
+    )
+    return telegram.send_to_managers(text)

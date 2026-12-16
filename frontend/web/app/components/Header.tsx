@@ -1,10 +1,11 @@
-import { Heart, Menu, Phone, Search, ShoppingCart, User, Warehouse } from "lucide-react";
+import { Heart, Menu, Phone, Scale, Search, ShoppingCart, User, Warehouse } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Form, Link as RawLink, useLocation } from "react-router";
 
 import { LANG_LABEL, LANGS, localizePath, stripLang } from "~/i18n";
 import { Link, NavLink, useLang, useLocalPath, useT } from "~/i18n/react";
+import { compareHref, useCompare } from "~/lib/compare";
 import type { Category } from "~/lib/types";
 
 import { promoPercent, type Promo } from "./PromoBanner";
@@ -34,6 +35,7 @@ export function Header({
   phone,
 }: HeaderProps) {
   const off = (c: Category) => promoPercent(c.slug, [...categories, ...quick], promos);
+  const compare = useCompare();
   const t = useT();
   const local = useLocalPath();
   const { pathname, search } = useLocation();
@@ -67,6 +69,7 @@ export function Header({
 
   const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? "text-brand-600" : "hover:text-brand-600");
   return (
+    <>
     <header className="sticky top-0 z-30 border-b border-line bg-white/90 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:gap-6">
         <details ref={menu} className="relative lg:hidden">
@@ -182,6 +185,14 @@ export function Header({
               <Heart className="size-5" />
             </IconLink>
           )}
+          {compare.length > 0 && (
+            <IconLink to={compareHref(compare)} label={t("compare.openN", { n: compare.length })} className="hidden sm:grid">
+              <Scale className="size-5" />
+              <span className="absolute -top-0.5 -right-0.5 grid min-w-5 place-items-center rounded-full bg-brand-600 px-1 text-xs font-semibold text-white">
+                {compare.length}
+              </span>
+            </IconLink>
+          )}
           <IconLink to={user ? "/account" : "/login"} label={user ? t("nav.account") : t("nav.login")}>
             <User className="size-5" />
           </IconLink>
@@ -217,6 +228,16 @@ export function Header({
         </div>
       </Form>
     </header>
+      {/* на телефоне значку в шапке нет места — плашка внизу; на калькуляторах внизу своя панель */}
+      {compare.length > 0 && !/^\/(compare|calculators|seller)(\/|$)/.test(stripLang(pathname)) && (
+        <Link
+          to={compareHref(compare)}
+          className="fixed bottom-4 left-1/2 z-20 flex h-11 -translate-x-1/2 items-center gap-2 rounded-full bg-brand-600 px-5 text-sm font-semibold whitespace-nowrap text-white shadow-lg sm:hidden"
+        >
+          <Scale className="size-5" aria-hidden /> {t("compare.openN", { n: compare.length })}
+        </Link>
+      )}
+    </>
   );
 }
 

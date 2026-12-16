@@ -104,6 +104,9 @@ export interface ProductListItem {
   price: Money | null;
   photo: string | null;
   first_variant: Variant | null;
+  /** средняя оценка по подтверждённым отзывам */
+  rating?: string | null;
+  reviews_count?: number;
 }
 
 /** Перший блок головної: плитки розділів і товари з них */
@@ -130,6 +133,31 @@ export interface ProductDetail {
   photos: ProductPhoto[];
   category: Category | null;
   variants: Variant[];
+  rating?: string | null;
+  reviews_count?: number;
+}
+
+export interface Review {
+  id: number;
+  name: string;
+  rating: number;
+  text: string;
+  /** вошёл на сайт и заказывал этот товар */
+  bought: boolean;
+  reply: string;
+  created: string;
+}
+
+/** /api/products/<slug>/reviews/ — подтверждённые отзывы; stars: сколько каких оценок */
+export type ReviewsPage = Paginated<Review> & { rating: string | null; stars: Record<string, number> };
+
+export type ReviewStatus = "pending" | "approved" | "rejected";
+
+export interface ManageReview extends Review {
+  product: number;
+  product_name: string;
+  product_slug: string;
+  status: ReviewStatus;
 }
 
 export interface CartItem {

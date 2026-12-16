@@ -3,8 +3,11 @@ import { useEffect, useState } from "react";
 import { data, useFetcher, useSearchParams } from "react-router";
 
 import { AddToCartButton } from "~/components/AddToCartButton";
+import { CompareButton } from "~/components/CompareButton";
 import { Price } from "~/components/Price";
 import { QuantityStepper } from "~/components/QuantityStepper";
+import { Reviews } from "~/components/Reviews";
+import { Stars } from "~/components/Stars";
 import { Badge, Button, ButtonLink } from "~/components/ui";
 import { langFromRequest, localizePath, makeT, type TFunction } from "~/i18n";
 import { Link, useLocalPath, useT } from "~/i18n/react";
@@ -14,7 +17,7 @@ import { ApiError } from "~/lib/api.server";
 import { apiContext } from "~/lib/context.server";
 import { formatQty } from "~/lib/format";
 import { breadcrumbJsonLd, plainText } from "~/lib/seo";
-import type { ProductDetail, Variant } from "~/lib/types";
+import type { ProductDetail, ReviewsPage, Variant } from "~/lib/types";
 import { thumb } from "~/lib/thumb";
 import { useRootData, type RootData } from "~/root";
 
@@ -23,8 +26,12 @@ import type { Route } from "./+types/product";
 export async function loader({ params, request, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   try {
-    const product = await api.get<ProductDetail>(`/products/${encodeURIComponent(params.slug)}/`);
-    return { product };
+    const path = `/products/${encodeURIComponent(params.slug)}/`;
+    const none: ReviewsPage = { count: 0, next: null, previous: null, results: [], rating: null, stars: {} };
+    const product = await api.get<ProductDetail>(path);
+    // отзывов нет — лишний запрос не делаем; не ответили — товар всё равно показываем
+    const reviews = product.reviews_count ? await api.get<ReviewsPage>(`${path}reviews/`).catch(() => none) : none;
+    return { product, reviews };
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) throw data(makeT(langFromRequest(request))("product.notFound"), { status: 404 });
     throw e;
@@ -36,7 +43,7 @@ export function meta({ loaderData, matches }: Route.MetaArgs) {
   const lang = root?.lang ?? "uk";
   const t = makeT(lang);
   if (!loaderData) return [{ title: t("product.notFound") }];
-  const { product } = loaderData;
+  const { product, reviews } = loaderData;
   const v = product.variants[0];
   const origin = root?.publicUrl ?? "";
   const image = v?.photo ?? product.photo;
@@ -83,6 +90,19 @@ export function meta({ loaderData, matches }: Route.MetaArgs) {
               availability: availabilityOf(v) === "out" ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
             }
           : undefined,
+        // звёзды в поиске Google — только по настоящим подтверждённым отзывам
+        ...(reviews.count > 0 && reviews.rating
+          ? {
+              aggregateRating: { "@type": "AggregateRating", ratingValue: reviews.rating, reviewCount: reviews.count },
+              review: reviews.results.slice(0, 5).map((r) => ({
+                "@type": "Review",
+                author: { "@type": "Person", name: r.name },
+                datePublished: r.created.slice(0, 10),
+                reviewRating: { "@type": "Rating", ratingValue: r.rating },
+                reviewBody: r.text || undefined,
+              })),
+            }
+          : {}),
       },
     },
     { "script:ld+json": breadcrumbJsonLd(crumbs) },
@@ -94,7 +114,7 @@ function variantLabel(v: Variant, t: TFunction) {
 }
 
 export default function ProductPage({ loaderData }: Route.ComponentProps) {
-  const { product } = loaderData;
+  const { product, reviews } = loaderData;
   const [params, setParams] = useSearchParams();
   const user = useRootData()?.user;
   const t = useT();
@@ -156,6 +176,10 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
           <div className="space-y-2">
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{product.name}</h1>
             {variant?.code && <p className="text-sm text-muted">{t("product.sku", { sku: variant.code })}</p>}
+            <a href="#reviews" className="inline-flex items-center gap-2 text-sm text-muted hover:text-ink">
+              <Stars value={Number(reviews.rating ?? 0)} />
+              {reviews.count > 0 ? t("review.countN", { n: reviews.count }) : t("review.beFirst")}
+            </a>
           </div>
 
           {variant ? (
@@ -221,6 +245,10 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                 {user && <WishlistButton variantId={variant.id} />}
               </div>
 
+              <div className="flex flex-wrap items-center gap-3">
+                <CompareButton slug={product.slug} />
+              </div>
+
               {product.category && (
                 <ButtonLink to={`/catalog?category=${product.category.slug}`} variant="secondary">
                   <LayoutGrid className="size-4" aria-hidden /> {t("product.sameCategory")}
@@ -246,6 +274,8 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
           {variant?.features && <p className="leading-relaxed whitespace-pre-line text-muted">{variant.features}</p>}
         </section>
       )}
+
+      <Reviews key={product.slug} slug={product.slug} first={reviews} userName={user?.name} />
     </div>
   );
 }

@@ -305,6 +305,10 @@ class Product(TimeStampedModel):
 
     slug = models.SlugField(max_length=255, unique=True, blank=True, null=True)
 
+    # оценка по подтверждённым отзывам — считает reviews.refresh_rating, руками не менять
+    rating = models.DecimalField("Оцінка", max_digits=3, decimal_places=2, blank=True, null=True, editable=False)
+    reviews_count = models.PositiveIntegerField("Відгуків", default=0, editable=False)
+
     def __str__(self):
         return self.name
 
@@ -895,3 +899,29 @@ class ProductPhoto(models.Model):
 
     def __str__(self):
         return f"Photo for {self.product.name}"
+
+
+class ProductReview(TimeStampedModel):
+    """Отзыв покупателя со звёздами. На сайте виден только после подтверждения продавцом."""
+
+    PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
+    STATUSES = [(PENDING, "Чекає підтвердження"), (APPROVED, "На сайті"), (REJECTED, "Відхилено")]
+
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="reviews", verbose_name="Товар")
+    user = models.ForeignKey(
+        User, on_delete=models.SET_NULL, blank=True, null=True, related_name="+", verbose_name="Користувач"
+    )
+    name = models.CharField("Ім'я", max_length=60)
+    rating = models.PositiveSmallIntegerField("Оцінка", choices=[(n, str(n)) for n in range(1, 6)])
+    text = models.TextField("Відгук", max_length=2000, blank=True)
+    bought = models.BooleanField("Купував у нас", default=False, help_text="Увійшов на сайт і замовляв цей товар")
+    status = models.CharField("Статус", max_length=10, choices=STATUSES, default=PENDING, db_index=True)
+    reply = models.TextField("Відповідь магазину", max_length=2000, blank=True)
+
+    class Meta:
+        ordering = ["-created", "-id"]
+        verbose_name = "Відгук"
+        verbose_name_plural = "Відгуки"
+
+    def __str__(self):
+        return f"{self.name}: {self.rating}★ — {self.product}"

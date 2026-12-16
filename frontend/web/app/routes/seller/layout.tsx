@@ -17,6 +17,7 @@ import {
   Settings,
   ShoppingBag,
   ShoppingCart,
+  Star,
   Truck,
   Warehouse,
 } from "lucide-react";
@@ -65,6 +66,7 @@ const NAV: { to: string; label: TKey; icon: typeof Warehouse; end?: boolean }[] 
   { to: "/seller/stats", label: "st.nav", icon: BarChart3 },
   { to: "/seller/products", label: "prod.nav", icon: Package },
   { to: "/seller/discounts", label: "disc.nav", icon: Percent },
+  { to: "/seller/reviews", label: "rev.nav", icon: Star },
   { to: "/seller/stock", label: "wh.nav.stock", icon: PackageSearch },
   { to: "/seller/purchase", label: "pur.nav", icon: ShoppingCart },
   { to: "/seller/documents", label: "wh.nav.documents", icon: FileText },

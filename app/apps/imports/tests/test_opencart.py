@@ -9,6 +9,7 @@ from app.apps.imports import services
 from app.apps.imports.connectors import get_connector
 from app.apps.imports.connectors.opencart import parse_product
 from app.apps.imports.models import ImportSource
+from app.core.http import FetchError
 
 pytestmark = pytest.mark.django_db
 
@@ -221,3 +222,64 @@ def test_always_available_option(monkeypatch, seller):
     )
     (item,) = get_connector(source).fetch().items
     assert item.available is True
+
+
+def _tired_site(monkeypatch, fail):
+    """fail(адрес, номер попытки) → текст ошибки или None. Паузы не ждём, а записываем."""
+    tries, waits = {}, []
+
+    def fake_get(self, url, **kw):
+        tries[url] = tries.get(url, 0) + 1
+        error = fail(url, tries[url])
+        if error:
+            raise FetchError(error)
+        return SimpleNamespace(content=PAGES.get(url, "<html></html>").encode())
+
+    monkeypatch.setattr("app.apps.imports.connectors.web.SiteAdapter.get", fake_get)
+    monkeypatch.setattr("app.apps.imports.connectors.opencart.time.sleep", waits.append)
+    return tries, waits
+
+
+def _site(seller, **options):
+    return ImportSource.objects.create(seller=seller, name="Світ меблів", kind="web", adapter="opencart_site", url=ROOT,
+                                       options={"delay_seconds": 0, **options})
+
+
+def test_tired_site_is_retried_but_missing_page_is_not(monkeypatch, seller):
+    tries, waits = _tired_site(
+        monkeypatch,
+        lambda url, n: "Сервер ответил ошибкой 503" if url.endswith("shafa-1") and n < 3
+        else "Сервер ответил ошибкой 404" if url.endswith("komod-1") else None,
+    )
+    catalog = get_connector(_site(seller)).fetch()
+    assert [i.name for i in catalog.items] == ["Шафа Б'янко 3Д"] and catalog.info["errors"] == 1
+    assert tries[f"{ROOT}shafa-1"] == 3 and tries[f"{ROOT}komod-1"] == 1 and waits == [5, 30]
+
+
+def test_dead_site_stops_sync_and_keeps_old_items(monkeypatch, seller):
+    """Сайт замолчал посреди обхода — товары не становятся «пропавшими», в журнале ошибка."""
+    source = _site(seller)
+    _tired_site(monkeypatch, lambda url, n: None)
+    assert services.sync_source(source).status == "done"
+    assert source.items.filter(missing=False).count() == 2
+
+    more = "".join(f'<a href="{ROOT}x-{i}">x</a>' for i in range(9))
+    monkeypatch.setitem(PAGES, f"{ROOT}spalni", PAGES[f"{ROOT}spalni"] + more)
+    _tired_site(monkeypatch, lambda url, n: "Сервер ответил ошибкой 429" if "/x-" in url or "komod" in url else None)
+    run = services.sync_source(source)
+    assert run.status == "failed" and "перестал отвечать" in run.error
+    assert source.items.filter(missing=False).count() == 2
+
+
+def test_cookies_do_not_pile_up(monkeypatch, seller):
+    """Сайт дописывает «просмотренные товары» в cookie — каждый запрос идёт с чистого листа."""
+    sent = []
+
+    def fake_get(self, url, **kw):
+        sent.append(len(self.session.cookies))
+        self.session.cookies.set(f"viewed_{len(sent)}", "1")
+        return SimpleNamespace(content=PAGES.get(url, "<html></html>").encode())
+
+    monkeypatch.setattr("app.apps.imports.connectors.web.SiteAdapter.get", fake_get)
+    get_connector(_site(seller)).fetch()
+    assert len(sent) > 3 and set(sent) == {0}

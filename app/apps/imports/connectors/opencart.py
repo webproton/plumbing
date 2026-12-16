@@ -17,6 +17,8 @@ from urllib.parse import urljoin, urlsplit
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
+from app.core.http import FetchError
+
 from ..formats import build_item
 from .base import ConnectorError, FetchedCatalog
 from .web import SiteAdapter, register
@@ -70,6 +72,13 @@ CANONICAL = re.compile(
     r"""<link[^>]+rel=["']canonical["'][^>]*href=["']([^"']+)["']|<link[^>]+href=["']([^"']+)["'][^>]*rel=["']canonical["']""",
     re.IGNORECASE,
 )
+
+
+# сайт временно не отвечает: ждём и повторяем; не ожил — прекращаем обход, иначе неполный каталог
+# пометит остальные товары как пропавшие у поставщика
+RETRY_WAITS = (5, 30, 90)
+MAX_FAILS_IN_ROW = 5
+GONE = re.compile(r"\b(?:404|410)\b")
 
 
 def _text(fragment: str) -> str:
@@ -217,7 +226,17 @@ class OpencartSiteAdapter(SiteAdapter):
         return None
 
     def _page(self, url: str) -> str:
-        return self.get(url).content.decode("utf-8", errors="replace")
+        for wait in (*RETRY_WAITS, None):
+            # cookie «просмотренные товары» растёт с каждой страницей: у zegor.ua после ~400 товаров запрос
+            # становился слишком большим (ошибка 400). Вход на сайт не нужен — ходим без cookie
+            self.session.cookies.clear()
+            try:
+                return self.get(url).content.decode("utf-8", errors="replace")
+            except FetchError as exc:
+                if wait is None or GONE.search(str(exc)):
+                    raise
+                time.sleep(wait)
+        raise AssertionError("unreachable")
 
     def _lines(self, name: str) -> list[str]:
         return [line.strip() for line in str(self.option(name, "") or "").splitlines() if line.strip()]
@@ -254,7 +273,7 @@ class OpencartSiteAdapter(SiteAdapter):
         menu: set[str] = set()  # ссылки, которые есть на каждой странице (меню) — обходим в последнюю очередь
         products: set[str] = set()  # главные адреса найденных товаров
         product_slugs: set[str] = set()  # их последние части: /раздел/товар и /товар?page=1 — тот же товар
-        duplicates = 0
+        duplicates = fails_in_row = 0
         while queue and len(seen) < max_pages and len(items) < max_products:
             url = queue.pop(0).split("#")[0]
             if url in seen or _last_segment(url) in product_slugs:
@@ -262,9 +281,17 @@ class OpencartSiteAdapter(SiteAdapter):
             seen.add(url)
             try:
                 page = self._page(url)
-            except Exception:  # noqa: BLE001 — одна битая страница не останавливает обход
+            except Exception as exc:  # noqa: BLE001 — одна битая страница не останавливает обход
                 errors += 1
+                fails_in_row = 0 if GONE.search(str(exc)) else fails_in_row + 1
+                if fails_in_row >= MAX_FAILS_IN_ROW:
+                    raise ConnectorError(
+                        _("Сайт перестал отвечать после {n} страниц — товары не изменены, попробуйте позже").format(
+                            n=len(seen) - errors
+                        )
+                    ) from exc
                 continue
+            fails_in_row = 0
             if delay:
                 time.sleep(delay)
             product = parse_product(page, url)
