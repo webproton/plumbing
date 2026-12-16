@@ -16,6 +16,7 @@ from .models import (
     MaterialProduct,
     Product,
     ProductPhoto,
+    ProductReview,
     ProductThread,
     ProductVariant,
     Thread,
@@ -246,3 +247,13 @@ admin.site.register(TypeOfProduct)
 admin.site.register(ColorProduct)
 admin.site.register(ProductVariant, ProductVariantAdmin)
 admin.site.register(Wishlist, WishlistAdmin)
+
+
+@admin.register(ProductReview)
+class ProductReviewAdmin(admin.ModelAdmin):
+    """Подтверждать удобнее в кабинете: «Відгуки»."""
+
+    list_display = ("created", "product", "name", "rating", "bought", "status")
+    list_filter = ("status", "rating")
+    search_fields = ("name", "text", "product__name")
+    readonly_fields = ("product", "user", "name", "rating", "text", "bought")

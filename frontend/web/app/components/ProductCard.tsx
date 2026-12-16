@@ -6,7 +6,9 @@ import type { ProductListItem } from "~/lib/types";
 import { thumb } from "~/lib/thumb";
 
 import { AddToCartButton } from "./AddToCartButton";
+import { CompareButton } from "./CompareButton";
 import { Price } from "./Price";
+import { Stars } from "./Stars";
 import { Badge } from "./ui";
 
 export function ProductCard({ product }: { product: ProductListItem }) {
@@ -15,7 +17,7 @@ export function ProductCard({ product }: { product: ProductListItem }) {
   const image = variant?.photo ?? product.photo;
   const availability = availabilityOf(variant);
   return (
-    <article className="group flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-white transition-shadow hover:shadow-lg">
+    <article className="group relative flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-white transition-shadow hover:shadow-lg">
       <Link to={`/product/${product.slug}`} prefetch="intent" className="relative block aspect-square bg-surface">
         {image ? (
           <img
@@ -33,11 +35,17 @@ export function ProductCard({ product }: { product: ProductListItem }) {
           </span>
         )}
       </Link>
+      <CompareButton slug={product.slug} icon />
       <div className="flex flex-1 flex-col gap-3 p-4">
         {product.category && <span className="text-xs text-muted">{product.category}</span>}
         <Link to={`/product/${product.slug}`} prefetch="intent" className="line-clamp-2 font-medium hover:text-brand-600">
           {product.name}
         </Link>
+        {Boolean(product.reviews_count) && (
+          <Link to={`/product/${product.slug}#reviews`} className="flex items-center gap-1.5 text-sm text-muted">
+            <Stars value={Number(product.rating)} /> {product.reviews_count}
+          </Link>
+        )}
         <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
           <Price value={product.price} original={variant?.original_price} />
           <Badge tone={availability === "out" ? "muted" : "success"}>

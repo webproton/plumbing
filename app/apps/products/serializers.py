@@ -306,7 +306,9 @@ class ProductDetailSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Product
-        fields = ["id", "slug", "name", "category", "photo", "photos", "variants", "description"]
+        fields = [
+            "id", "slug", "name", "category", "photo", "photos", "variants", "description", "rating", "reviews_count",
+        ]  # fmt: skip
 
 
 class ProductListSerializer(serializers.ModelSerializer):
@@ -331,6 +333,8 @@ class ProductListSerializer(serializers.ModelSerializer):
             "photo",
             "banner_url",
             "first_variant",
+            "rating",
+            "reviews_count",
         ]
 
     def get_banner_url(self, obj):
