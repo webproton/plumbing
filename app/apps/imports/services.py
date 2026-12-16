@@ -434,6 +434,8 @@ def sync_source(source: ImportSource, run: ImportRun | None = None) -> ImportRun
     stats["format"] = catalog.info.get("format", "")
     stats["skipped"] = catalog.info.get("skipped", 0)
     stats["duplicates"] = catalog.info.get("duplicates", 0)
+    stats["pages"] = catalog.info.get("pages", 0)
+    stats["errors"] = catalog.info.get("errors", 0)
     stats["rates"] = catalog.info.get("rates", {})
     return _finish(source, run, now, stats=stats)
 
