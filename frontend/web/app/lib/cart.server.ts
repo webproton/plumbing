@@ -11,6 +11,8 @@ export interface CartLine {
 
 /** Текущая корзина (гостя — по cart_uuid из сессии, пользователя — его открытая корзина) */
 export async function getCart(api: Api, session: AppSession): Promise<Cart | null> {
+  // гость ещё ничего не клал в корзину — спрашивать сервер не о чем
+  if (!api.isAuthenticated && !session.get("cartUuid")) return null;
   const cart = await api.get<Cart | undefined>("/orders/cart/current/", {
     query: { cart_uuid: session.get("cartUuid") },
   });

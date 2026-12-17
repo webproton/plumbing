@@ -1,3 +1,5 @@
+import { data } from "react-router";
+
 import { LOCALE, makeT, type Lang } from "~/i18n";
 
 import { config } from "./config.server";
@@ -69,6 +71,19 @@ interface RequestOptions {
 /** Для тяжёлых запросов (разбор файла импорта, создание сотен товаров). Меньше proxy_read_timeout nginx. */
 export const LONG_TIMEOUT = 90_000;
 
+/** Сколько держим ответы, одинаковые для всех покупателей (меню, телефон, акции): правка в кабинете видна через минуту. */
+const SHARED_TTL = 60_000;
+/** Сервер не ответил — показываем прежний ответ и пробуем снова через столько */
+const SHARED_RETRY = 10_000;
+/** Ключ зависит от ?store= и домена из запроса — ограничиваем, чтобы чужими адресами не забили память */
+const SHARED_MAX = 200;
+
+const sharedAnswers = new Map<string, { until: number; value: Promise<unknown> }>();
+
+export function clearShared() {
+  sharedAnswers.clear();
+}
+
 /**
  * Клиент Django API для loaders/actions. Создаётся на каждый запрос (см. root middleware).
  * Если access-токен истёк, один раз обновляет его по refresh и сохраняет в сессию.
@@ -88,6 +103,28 @@ export class Api {
 
   get<T>(path: string, opts: RequestOptions = {}) {
     return this.request<T>("GET", path, opts);
+  }
+  /**
+   * GET для того, что одинаково у всех (шапка и подвал). Запрашивается без входа и раз в минуту на витрину и язык:
+   * иначе каждая страница тратила 5 запросов из лимита покупателя, и каталог «ломался» после ~20 страниц за минуту.
+   */
+  shared<T>(path: string, query?: RequestOptions["query"]): Promise<T> {
+    const key = JSON.stringify([path, query ?? null, this.lang, this.storefront.slug, this.storefront.host]);
+    const old = sharedAnswers.get(key);
+    if (old && old.until > Date.now()) return old.value as Promise<T>;
+    const entry = { until: Date.now() + SHARED_TTL, value: undefined as unknown as Promise<unknown> };
+    entry.value = this.request<T>("GET", path, { query, auth: false }).catch((e: unknown) => {
+      if (!old) {
+        if (sharedAnswers.get(key) === entry) sharedAnswers.delete(key);
+        throw e;
+      }
+      entry.until = Date.now() + SHARED_RETRY;
+      return old.value;
+    });
+    sharedAnswers.delete(key); // обновлённый — в конец очереди на вытеснение
+    sharedAnswers.set(key, entry);
+    if (sharedAnswers.size > SHARED_MAX) sharedAnswers.delete(sharedAnswers.keys().next().value!);
+    return entry.value as Promise<T>;
   }
   post<T>(path: string, body?: unknown, opts: RequestOptions = {}) {
     return this.request<T>("POST", path, { ...opts, body });
@@ -143,6 +180,10 @@ export class Api {
       body = text ? JSON.parse(text) : null;
     } catch {
       /* не JSON (например, HTML-страница ошибки) — оставляем текст */
+    }
+    if (response.status === 429 && method === "GET") {
+      // страница открывается слишком часто: отдаём 429 (не 500) и через сколько секунд повторить — см. ErrorBoundary
+      throw data({ retryAfter: Number(response.headers.get("Retry-After")) || 10 }, { status: 429 });
     }
     if (!response.ok) throw new ApiError(response.status, body, this.lang);
     return body as T;

@@ -28,6 +28,9 @@ const base: Omit<Dict, keyof typeof sellerRu | keyof typeof importRu | keyof typ
   "error.notFound.text": "Возможно, товар снят с продажи или ссылка устарела.",
   "error.server.title": "Что-то пошло не так",
   "error.server.text": "Мы уже знаем о проблеме. Попробуйте обновить страницу через минуту.",
+  "error.busy.title": "Подождите несколько секунд",
+  "error.busy.text": "Вы очень быстро листаете страницы. Эта откроется сама — обновлять не нужно.",
+  "error.busy.retry": "Открыть сейчас",
   "error.unavailable": "Сервер недоступен. Попробуйте позже.",
   "error.generic": "Не удалось выполнить запрос. Попробуйте ещё раз.",
 

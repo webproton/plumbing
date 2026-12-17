@@ -1,4 +1,5 @@
-import { Lock, SearchX, ServerCrash } from "lucide-react";
+import { Hourglass, Lock, SearchX, ServerCrash } from "lucide-react";
+import { useEffect } from "react";
 import {
   isRouteErrorResponse,
   Links,
@@ -8,6 +9,7 @@ import {
   ScrollRestoration,
   useLocation,
   useNavigation,
+  useRevalidator,
   useRouteLoaderData,
 } from "react-router";
 
@@ -17,7 +19,7 @@ import { AnalyticsHead, usePageViews } from "./components/Analytics";
 import { DemoBar } from "./components/DemoBar";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
-import { ButtonLink, EmptyState } from "./components/ui";
+import { Button, ButtonLink, EmptyState } from "./components/ui";
 import { LANGS, langFromRequest, localizePath, stripLang } from "./i18n";
 import { useT } from "./i18n/react";
 import { cartCount, getCart } from "./lib/cart.server";
@@ -54,11 +56,11 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const [cart, categories, settings, current, promos] = await Promise.all([
     safe(getCart(api, session), null),
     // только категории с товарами (на витрине клиента — только его направления)
-    safe(api.get<Category[]>("/category/", { query: { nonempty: 1 } }), [] as Category[]),
-    safe(api.get<SiteSettings>("/callback/site-settings/"), null),
-    safe(api.get<{ storefront: Storefront | null }>("/storefronts/current/"), { storefront: null }),
+    safe(api.shared<Category[]>("/category/", { nonempty: 1 }), [] as Category[]),
+    safe(api.shared<SiteSettings>("/callback/site-settings/"), null),
+    safe(api.shared<{ storefront: Storefront | null }>("/storefronts/current/"), { storefront: null }),
     // скидки на группы (кабинет → «Знижки»): полоса над товарами и «−5%» в меню
-    safe(api.get<Promo[]>("/promos/"), [] as Promo[]),
+    safe(api.shared<Promo[]>("/promos/"), [] as Promo[]),
   ]);
   const storefront = current.storefront;
   const lang = langFromRequest(request);
@@ -179,6 +181,28 @@ export default function App() {
   return <Outlet />;
 }
 
+/** Слишком много страниц за минуту: ждём, сколько просит сервер, и открываем страницу сами */
+export function TooManyRequests({ error, retryAfter }: { error: unknown; retryAfter: number }) {
+  const t = useT();
+  const { revalidate, state } = useRevalidator();
+  useEffect(() => {
+    const timer = setTimeout(() => void revalidate(), Math.min(60, Math.max(2, retryAfter)) * 1000);
+    return () => clearTimeout(timer);
+    // error — новый объект при каждом отказе: если снова отказ, ждём ещё раз
+  }, [error, retryAfter, revalidate]);
+  return (
+    <EmptyState icon={Hourglass} title={t("error.busy.title")}>
+      <title>{t("error.busy.title")}</title>
+      <p className="mb-4" role="status">
+        {t("error.busy.text")}
+      </p>
+      <Button onClick={() => void revalidate()} disabled={state !== "idle"}>
+        {t("error.busy.retry")}
+      </Button>
+    </EmptyState>
+  );
+}
+
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const t = useT();
   if (isRouteErrorResponse(error) && error.status === 404) {
@@ -197,6 +221,10 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
         {t(pending ? "wh.pending.text" : "wh.noAccess.text")}
       </EmptyState>
     );
+  }
+  if (isRouteErrorResponse(error) && error.status === 429) {
+    const retryAfter = Number((error.data as { retryAfter?: number } | null)?.retryAfter) || 10;
+    return <TooManyRequests error={error} retryAfter={retryAfter} />;
   }
   return (
     <EmptyState icon={ServerCrash} title={t("error.server.title")}>
